@@ -61,7 +61,7 @@ int parseInteger(const LineReader& in, const std::string& s) {
 
 LSystem LSystem::parse(LineReader& in) {
     LSystem result;
-    bool hasAxiom = false, hasAngle = false, hasIterations = false;
+    bool hasAxiom = false, hasAngle = false, hasIterations = false, hasHeading = false;
 
     while (in.next()) {
         const std::string& line = in.line(); // e.g. "rule F=F+F-F-F+F"
@@ -92,6 +92,12 @@ LSystem LSystem::parse(LineReader& in) {
                 in.fail("Duplicate 'angle'");
             result.angle = parseNumber(in, value); // from_chars + in.fail on error
             hasAngle = true;
+        } else if (key == "heading") {
+            if (hasHeading)
+                in.fail("Duplicate 'heading'");
+            result.heading = parseNumber(in, value);
+            hasHeading = true;
+
         } else if (key == "iterations") {
             if (hasIterations)
                 in.fail("Duplicate 'iterations'");
@@ -147,4 +153,21 @@ LSystem::Expansion LSystem::expand(std::size_t maxLength) const {
 
     result.text = std::move(cur);
     return result;
+}
+
+std::string LSystem::toText() const {
+    std::string text = "axiom " + axiom + "\n";
+    for (const auto& [symbol, replacement] : rules)
+        text += std::string("rule ") + symbol + "=" + replacement + "\n";
+
+    char buf[32];
+    const auto res = std::to_chars(buf, buf + sizeof(buf), angle);
+    text += "angle " + std::string(buf, res.ptr) + "\n";
+    if (heading != 0.0) {
+        const auto h = std::to_chars(buf, buf + sizeof(buf), heading);
+        text += "heading " + std::string(buf, h.ptr) + "\n";
+    }
+
+    text += "iterations " + std::to_string(iterations) + "\n";
+    return text;
 }

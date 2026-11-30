@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <utility>
@@ -14,14 +15,13 @@ namespace {
 
 struct BuiltIn {
     const char* name;
-    const char* text;    // the same format as a .lsys file
-    double startHeading; // 0 = right, 90 = up
+    const char* text; // the same format as a .lsys file
 };
 
 const BuiltIn kBuiltIns[] = {
-    {"Koch curve", "axiom F\nrule F=F+F-F-F+F\nangle 90\niterations 4\n", 0.0},
-    {"Heighway dragon", "axiom FX\nrule X=X+YF+\nrule Y=-FX-Y\nangle 90\niterations 10\n", 0.0},
-    {"Plant", "axiom X\nrule X=F+[[X]-X]-F[-FX]+X\nrule F=FF\nangle 25\niterations 5\n", 90.0},
+    {"Koch curve", "axiom F\nrule F=F+F-F-F+F\nangle 90\niterations 4\n"},
+    {"Heighway dragon", "axiom FX\nrule X=X+YF+\nrule Y=-FX-Y\nangle 90\niterations 10\n"},
+    {"Plant", "axiom X\nrule X=F+[[X]-X]-F[-FX]+X\nrule F=FF\nangle 25\nheading 90\niterations 5\n"},
 };
 
 } // namespace
@@ -34,7 +34,6 @@ void LSystemRenderer::loadBuiltIn(int index) {
     const BuiltIn& b = kBuiltIns[index];
     LineReader in = LineReader::fromString(b.text);
     lsystem_ = LSystem::parse(in);
-    startHeading_ = b.startHeading;
     builtIn_ = index;
     needsExpand_ = true;
 }
@@ -48,7 +47,7 @@ void LSystemRenderer::render(Image& image) {
         needsExpand_ = false;
     }
     image.fill(Color(20, 20, 30));
-    Turtle(lsystem_.angle, startHeading_).draw(commands_, image, Color(220, 220, 220));
+    Turtle(lsystem_.angle, lsystem_.heading).draw(commands_, image, Color(220, 220, 220));
 }
 
 bool LSystemRenderer::drawControls() {
@@ -88,6 +87,11 @@ void LSystemRenderer::loadDefinition(const std::string& path) {
 }
 
 void LSystemRenderer::saveDefinition(const std::string& path) const {
-    (void)path;
-    throw std::runtime_error("Saving .lsys is not implemented yet");
+    std::ofstream out(path);
+    if (!out)
+        throw std::runtime_error("Cannot open file for writing: " + path);
+    out << lsystem_.toText();
+    out.close();
+    if (!out)
+        throw std::runtime_error("Failed to write definition: " + path);
 }
