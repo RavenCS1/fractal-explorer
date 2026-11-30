@@ -1,21 +1,17 @@
 #pragma once
 #include "core/Color.hpp"
-// #include "core/Image.hpp"
 
 #include <functional>
-#include <stack>
 #include <string>
 
 class Image;
-
-using SegmentFn = std::function<void(double x0, double y0, double x1, double y1)>;
 
 struct TurtleState {
     double x = 0.0, y = 0.0, heading = 0.0;
 };
 
 struct Bounds {
-    double minX, minY, maxX, maxY;
+    double minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0;
     bool empty = true;
     void add(double x, double y);
 };

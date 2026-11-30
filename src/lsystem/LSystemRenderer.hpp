@@ -34,4 +34,9 @@ private:
     bool needsExpand_ = true; // axiom, rules or iterations changed -> expand again
     bool limitReached_ = false;
     int iterationsDone_ = 0;
+
+    void loadBuiltIn(int index);
+
+    int builtIn_ = 0;           // index in kBuiltIns, -1 = loaded from a file
+    double startHeading_ = 0.0; // initial turtle direction (90 = up, for plants)
 };
