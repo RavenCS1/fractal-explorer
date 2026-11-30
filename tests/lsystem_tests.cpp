@@ -1,6 +1,8 @@
 #include "TestUtil.hpp"
+#include "core/Image.hpp"
 #include "core/LineReader.hpp"
 #include "lsystem/LSystem.hpp"
+#include "lsystem/Turtle.hpp"
 
 #include <algorithm>
 #include <array>
@@ -230,6 +232,80 @@ void testExpandStopsAtLimit() {
 
 } // namespace
 
+// --- Turtle tests ---
+
+void testTurtleSingleStep() {
+    const Bounds b = Turtle(90.0).measure("F");
+    CHECK(!b.empty);
+    CHECK_NEAR(b.minX, 0.0, 1e-9);
+    CHECK_NEAR(b.maxX, 1.0, 1e-9);
+    CHECK_NEAR(b.minY, 0.0, 1e-9);
+    CHECK_NEAR(b.maxY, 0.0, 1e-9);
+}
+
+void testTurtlePlusTurnsLeft() {
+    // Right, then '+' = 90 degrees left = up (y grows upwards).
+    const Bounds b = Turtle(90.0).measure("F+F");
+    CHECK_NEAR(b.maxX, 1.0, 1e-9);
+    CHECK_NEAR(b.maxY, 1.0, 1e-9);
+    CHECK_NEAR(b.minY, 0.0, 1e-9);
+}
+
+void testTurtleKochStep() {
+    // F+F-F-F+F: right, up, right, down, right -> 3 wide, 1 tall.
+    const Bounds b = Turtle(90.0).measure("F+F-F-F+F");
+    CHECK_NEAR(b.maxX - b.minX, 3.0, 1e-9);
+    CHECK_NEAR(b.maxY - b.minY, 1.0, 1e-9);
+}
+
+void testTurtleStack() {
+    // The branch [+F] goes up, then ']' returns to (1, 0) facing right.
+    int segments = 0;
+    double lastX = 0.0;
+    double lastY = 0.0;
+    Turtle(90.0).walk("F[+F]F", [&](double, double, double x1, double y1) {
+        ++segments;
+        lastX = x1;
+        lastY = y1;
+    });
+    CHECK(segments == 3);
+    CHECK_NEAR(lastX, 2.0, 1e-9);
+    CHECK_NEAR(lastY, 0.0, 1e-9);
+}
+
+void testTurtleIgnoresOtherSymbols() {
+    int segments = 0;
+    Turtle(90.0).walk("XFYfF]]", [&](double, double, double, double) { ++segments; });
+    CHECK(segments == 2); // 'f' moves without drawing, X/Y ignored, unmatched ']' does not crash
+    CHECK(Turtle(90.0).measure("X+Y").empty);
+}
+
+void testTurtleDrawFitsImage() {
+    const Color bg(0, 0, 0);
+    const Color fg(255, 255, 255);
+    Image image(100, 100, bg);
+    Turtle(90.0).draw("F", image, fg); // flat horizontal line through the middle
+    CHECK(image.get(50, 50) == fg);
+    CHECK(image.get(10, 50) == fg);
+    CHECK(image.get(2, 50) == bg); // inside the 5% margin
+    CHECK(image.get(50, 10) == bg);
+}
+
+void testTurtleDrawKoch() {
+    LSystem s;
+    s.axiom = "F";
+    s.rules['F'] = "F+F-F-F+F";
+    s.iterations = 3;
+    Image image(200, 200);
+    Turtle(s.angle).draw(s.expand().text, image, Color(255, 255, 255));
+    int lit = 0;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            if (image.get(x, y) != Color(0, 0, 0))
+                ++lit;
+    CHECK(lit > 100);
+}
+
 int main() {
     testParseKoch();
     testParseCommentsBlankLinesAndOrder();
@@ -247,5 +323,13 @@ int main() {
     testExpandAlgaeFibonacci();
     testExpandEmptyRuleAndNoRules();
     testExpandStopsAtLimit();
+
+    testTurtleSingleStep();
+    testTurtlePlusTurnsLeft();
+    testTurtleKochStep();
+    testTurtleStack();
+    testTurtleIgnoresOtherSymbols();
+    testTurtleDrawFitsImage();
+    testTurtleDrawKoch();
     return testResult();
 }
