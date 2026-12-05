@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -24,6 +25,17 @@ constexpr Color kViolet(190, 130, 255);
 constexpr Color kCyan(100, 220, 220);
 
 constexpr std::array<Color, 6> kTransformColors{{kCoral, kGreen, kBlue, kGold, kViolet, kCyan}};
+
+constexpr int kBurnInSteps = 20;
+constexpr int kBoundsSamples = 5000;
+
+bool coefficientInput(const char* label, double& coefficient) {
+    double value = coefficient;
+    if (!ImGui::InputDouble(label, &value, 0.01, 0.1, "%.12g") || !std::isfinite(value))
+        return false;
+    coefficient = value;
+    return true;
+}
 
 } // namespace
 
@@ -47,11 +59,10 @@ void IfsRenderer::render(Image& image) {
     }
 
     // chaos game
-    std::mt19937 rng{kRngSeed};
+    std::mt19937 rng{seed_};
     std::discrete_distribution<std::size_t> chooseTransform(weights.begin(), weights.end());
     Point point{};
-    constexpr int kBurnIn{20};
-    for (int i = 0; i < kBurnIn; ++i) {
+    for (int i = 0; i < kBurnInSteps; ++i) {
         const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
@@ -62,7 +73,6 @@ void IfsRenderer::render(Image& image) {
     double maxX = point.x;
     double minY = point.y;
     double maxY = point.y;
-    constexpr int kBoundsSamples{5000};
     for (int i = 0; i < kBoundsSamples; ++i) {
         const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
@@ -95,8 +105,7 @@ void IfsRenderer::render(Image& image) {
     const double viewX = centerX + offsetX_;
     const double viewY = centerY + offsetY_;
 
-    constexpr int kPointCount{100000};
-    for (int i = 0; i < kPointCount; ++i) {
+    for (int i = 0; i < pointCount_; ++i) {
         const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
@@ -147,10 +156,77 @@ void IfsRenderer::resetView() {
 }
 
 bool IfsRenderer::drawControls() {
-    ImGui::TextWrapped("Load an .ifs definition using File > Load definition.");
-    ImGui::Text("Transforms: %zu", transforms_.size());
-    ImGui::TextUnformatted("Chaos game: 100,000 points");
-    return false;
+    bool changed = ImGui::SliderInt("Points", &pointCount_, 1, 2000000, "%d",
+                                    ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+
+    if (ImGui::Button("New seed")) {
+        const unsigned int next = std::random_device{}();
+        seed_ = (next == seed_) ? seed_ + 1U : next;
+        changed = true;
+    }
+    ImGui::SameLine();
+    ImGui::Text("Seed: %u", seed_);
+
+    if (ImGui::Button("Add transform")) {
+        transforms_.push_back({0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0});
+        if (transforms_.size() == 1)
+            resetView();
+        changed = true;
+    }
+    const auto count = transforms_.size();
+    auto removeIndex = count;
+    auto swapIndex = count;
+    for (std::size_t i = 0; i < transforms_.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::TreeNode("transform", "Transform %zu", i + 1)) {
+            auto& t = transforms_[i];
+            ImGui::TextUnformatted("x' = a*x + b*y + e");
+            changed |= coefficientInput("a", t.a);
+            changed |= coefficientInput("b", t.b);
+            changed |= coefficientInput("e", t.e);
+            ImGui::TextUnformatted("y' = c*x + d*y + f");
+            changed |= coefficientInput("c", t.c);
+            changed |= coefficientInput("d", t.d);
+            changed |= coefficientInput("f", t.f);
+            double weight = t.p;
+            if (coefficientInput("Weight (p)", weight) && weight >= 0.0 &&
+                (weight > 0.0 || std::any_of(transforms_.begin(), transforms_.end(),
+                                             [&t](const auto& other) { return &other != &t && other.p > 0.0; }))) {
+                t.p = weight;
+                changed = true;
+            }
+            const bool canRemove = count == 1 || t.p == 0.0 ||
+                                   std::any_of(transforms_.begin(), transforms_.end(),
+                                               [&t](const auto& other) { return &other != &t && other.p > 0.0; });
+            ImGui::BeginDisabled(!canRemove);
+            if (ImGui::Button("Remove"))
+                removeIndex = i;
+            ImGui::EndDisabled();
+            if (!canRemove && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("Give another transform a positive weight before removing this one.");
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i == 0);
+            if (ImGui::Button("Move up"))
+                swapIndex = i - 1;
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i + 1 == count);
+            if (ImGui::Button("Move down"))
+                swapIndex = i;
+            ImGui::EndDisabled();
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+    if (removeIndex < count) {
+        transforms_.erase(transforms_.begin() + static_cast<std::ptrdiff_t>(removeIndex));
+        return true;
+    }
+    if (swapIndex < count) {
+        std::swap(transforms_[swapIndex], transforms_[swapIndex + 1]);
+        return true;
+    }
+    return changed;
 }
 
 void IfsRenderer::loadDefinition(const std::string& path) {

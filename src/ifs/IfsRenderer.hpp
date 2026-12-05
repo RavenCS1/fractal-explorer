@@ -34,7 +34,8 @@ public:
 
 private:
     std::vector<AffineTransform> transforms_; ///< The loaded definition, one entry per line of the .ifs file.
-    static constexpr int kRngSeed = 4;
+    unsigned int seed_ = 4;
+    int pointCount_ = 100000;
 
     double zoom_ = 1.0;
     double offsetX_ = 0.0; ///< World-space offsets from the fitted center.
