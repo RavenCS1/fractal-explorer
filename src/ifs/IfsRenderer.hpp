@@ -8,7 +8,6 @@
 #include "core/FractalRenderer.hpp"
 #include "ifs/AffineTransform.hpp"
 
-#include <random>
 #include <vector>
 
 /**
@@ -25,6 +24,9 @@ public:
     [[nodiscard]] const char* name() const override { return "IFS"; }
     void render(Image& image) override;
     bool drawControls() override;
+    bool onZoom(double factor, int px, int py) override;
+    bool onDrag(int dx, int dy) override;
+    void resetView() override;
 
     [[nodiscard]] const char* fileFilter() const override { return ".ifs"; }
     void loadDefinition(const std::string& path) override;
@@ -33,5 +35,11 @@ public:
 private:
     std::vector<AffineTransform> transforms_; ///< The loaded definition, one entry per line of the .ifs file.
     static constexpr int kRngSeed = 4;
-    std::mt19937 rng_{kRngSeed}; // replace seed later
+
+    double zoom_ = 1.0;
+    double offsetX_ = 0.0; ///< World-space offsets from the fitted center.
+    double offsetY_ = 0.0;
+    double fitScale_ = 0.0; ///< Pixels per world unit at the fitted zoom.
+    double pixelCenterX_ = 0.0;
+    double pixelCenterY_ = 0.0;
 };

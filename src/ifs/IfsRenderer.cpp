@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -27,6 +28,7 @@ constexpr std::array<Color, 6> kTransformColors{{kCoral, kGreen, kBlue, kGold, k
 } // namespace
 
 void IfsRenderer::render(Image& image) {
+    fitScale_ = 0.0;
     image.fill(Color(0, 0, 0));
     if (transforms_.empty() || image.empty()) {
         return;
@@ -45,11 +47,12 @@ void IfsRenderer::render(Image& image) {
     }
 
     // chaos game
+    std::mt19937 rng{kRngSeed};
     std::discrete_distribution<std::size_t> chooseTransform(weights.begin(), weights.end());
     Point point{};
     constexpr int kBurnIn{20};
     for (int i = 0; i < kBurnIn; ++i) {
-        const auto index = chooseTransform(rng_);
+        const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
             return;
@@ -61,7 +64,7 @@ void IfsRenderer::render(Image& image) {
     double maxY = point.y;
     constexpr int kBoundsSamples{5000};
     for (int i = 0; i < kBoundsSamples; ++i) {
-        const auto index = chooseTransform(rng_);
+        const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
             return;
@@ -84,27 +87,63 @@ void IfsRenderer::render(Image& image) {
     constexpr double kMinimumSpan = 1e-12;
     const double scaleX = (image.width() - 1) / std::max(spanX, kMinimumSpan);
     const double scaleY = (image.height() - 1) / std::max(spanY, kMinimumSpan);
-    const double scale = 0.9 * std::min(scaleX, scaleY);
-    const double pixelCenterX = (image.width() - 1) / 2.0;
-    const double pixelCenterY = (image.height() - 1) / 2.0;
+    fitScale_ = 0.9 * std::min(scaleX, scaleY);
+    pixelCenterX_ = (image.width() - 1) / 2.0;
+    pixelCenterY_ = (image.height() - 1) / 2.0;
+
+    const double scale = fitScale_ * zoom_;
+    const double viewX = centerX + offsetX_;
+    const double viewY = centerY + offsetY_;
 
     constexpr int kPointCount{100000};
     for (int i = 0; i < kPointCount; ++i) {
-        const auto index = chooseTransform(rng_);
+        const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
             image.fill(Color(0, 0, 0));
             return;
         }
 
-        const double px = pixelCenterX + ((point.x - centerX) * scale);
-        const double py = pixelCenterY - ((point.y - centerY) * scale);
+        const double px = pixelCenterX_ + ((point.x - viewX) * scale);
+        const double py = pixelCenterY_ - ((point.y - viewY) * scale);
         if (std::isfinite(px) && std::isfinite(py) && px >= 0.0 && py >= 0.0 && px <= image.width() - 1 &&
             py <= image.height() - 1) {
             image.set(static_cast<int>(std::lround(px)), static_cast<int>(std::lround(py)),
                       kTransformColors[index % kTransformColors.size()]);
         }
     }
+}
+
+bool IfsRenderer::onDrag(int dx, int dy) {
+    if (fitScale_ <= 0.0 || (dx == 0 && dy == 0))
+        return false;
+
+    const double pixelsPerUnit = fitScale_ * zoom_;
+    offsetX_ -= dx / pixelsPerUnit;
+    offsetY_ += dy / pixelsPerUnit;
+    return true;
+}
+
+bool IfsRenderer::onZoom(double factor, int px, int py) {
+    if (fitScale_ <= 0.0 || !std::isfinite(factor) || factor <= 0.0)
+        return false;
+
+    const double nextZoom = std::clamp(zoom_ * factor, 0.05, 100.0);
+    if (nextZoom == zoom_)
+        return false;
+
+    // Compensate for the scale change to keep the cursor over the same world point.
+    const double difference = (1.0 / zoom_ - 1.0 / nextZoom) / fitScale_;
+    offsetX_ += (px - pixelCenterX_) * difference;
+    offsetY_ -= (py - pixelCenterY_) * difference;
+    zoom_ = nextZoom;
+    return true;
+}
+
+void IfsRenderer::resetView() {
+    zoom_ = 1.0;
+    offsetX_ = 0.0;
+    offsetY_ = 0.0;
 }
 
 bool IfsRenderer::drawControls() {
@@ -137,6 +176,8 @@ void IfsRenderer::loadDefinition(const std::string& path) {
     }
 
     transforms_ = std::move(loaded);
+    fitScale_ = 0.0;
+    resetView();
 }
 
 void IfsRenderer::saveDefinition(const std::string& path) const {
