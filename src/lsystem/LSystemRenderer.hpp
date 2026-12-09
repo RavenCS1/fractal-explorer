@@ -8,14 +8,15 @@
 #include "core/FractalRenderer.hpp"
 #include "lsystem/LSystem.hpp"
 
+#include <array>
 #include <string>
 
 /**
  * Draws an LSystem with turtle graphics.
  *
  * Owner: Patryk.
- * @todo Saving (.lsys) and built-in curves are not implemented yet.
  */
+
 class LSystemRenderer : public FractalRenderer {
 public:
     LSystemRenderer();
@@ -36,7 +37,12 @@ private:
     int iterationsDone_ = 0;
 
     void loadBuiltIn(int index);
+    void syncEditFields(); // copies axiom and rules from lsystem_ into the text fields
+    bool applyEdit();      // parses the text fields; on error keeps the old L-system
 
-    int builtIn_ = 0;           // index in kBuiltIns, -1 = loaded from a file
-    double startHeading_ = 0.0; // initial turtle direction (90 = up, for plants)
+    std::array<char, 256> axiomBuf_{};
+    std::array<char, 2048> rulesBuf_{};
+    std::string editError_; // last error from Apply, empty = OK
+
+    int builtIn_ = 0; // index in kBuiltIns, -1 = loaded from a file or edited in the panel
 };
