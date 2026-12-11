@@ -19,6 +19,7 @@ class LineReader;
 struct LSystem {
     static constexpr int kMaxIterations = 15;            ///< Largest accepted "iterations" value.
     static constexpr std::size_t kMaxLength = 5'000'000; ///< Default limit on the expanded string length.
+    double heading = 0.0; ///< initial turtle direction in degrees (0 = right, 90 = up); optional in the file
 
     /// Result of expand().
     struct Expansion {
@@ -47,7 +48,8 @@ struct LSystem {
     [[nodiscard]] std::string toText() const;
 
     bool operator==(const LSystem& other) const {
-        return axiom == other.axiom && rules == other.rules && angle == other.angle && iterations == other.iterations;
+        return axiom == other.axiom && rules == other.rules && angle == other.angle && heading == other.heading &&
+               iterations == other.iterations;
     }
     bool operator!=(const LSystem& other) const { return !(*this == other); }
 };
