@@ -7,9 +7,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -24,9 +26,25 @@ constexpr Color kCyan(100, 220, 220);
 
 constexpr std::array<Color, 6> kTransformColors{{kCoral, kGreen, kBlue, kGold, kViolet, kCyan}};
 
+constexpr int kBurnInSteps = 20;
+constexpr int kBoundsSamples = 5000;
+
+bool coefficientInput(const char* label, double& coefficient) {
+    double value = coefficient;
+    if (!ImGui::InputDouble(label, &value, 0.01, 0.1, "%.12g") || !std::isfinite(value))
+        return false;
+    coefficient = value;
+    return true;
+}
+
 } // namespace
 
 void IfsRenderer::render(Image& image) {
+    renderFrame(image, nullptr);
+}
+
+void IfsRenderer::renderFrame(Image& image, const std::array<double, 4>* previousBounds) {
+    fitScale_ = 0.0;
     image.fill(Color(0, 0, 0));
     if (transforms_.empty() || image.empty()) {
         return;
@@ -45,11 +63,11 @@ void IfsRenderer::render(Image& image) {
     }
 
     // chaos game
+    std::mt19937 rng{seed_};
     std::discrete_distribution<std::size_t> chooseTransform(weights.begin(), weights.end());
     Point point{};
-    constexpr int kBurnIn{20};
-    for (int i = 0; i < kBurnIn; ++i) {
-        const auto index = chooseTransform(rng_);
+    for (int i = 0; i < kBurnInSteps; ++i) {
+        const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
             return;
@@ -59,9 +77,8 @@ void IfsRenderer::render(Image& image) {
     double maxX = point.x;
     double minY = point.y;
     double maxY = point.y;
-    constexpr int kBoundsSamples{5000};
     for (int i = 0; i < kBoundsSamples; ++i) {
-        const auto index = chooseTransform(rng_);
+        const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
             return;
@@ -72,6 +89,17 @@ void IfsRenderer::render(Image& image) {
         maxY = std::max(maxY, point.y);
     }
 
+    if (previousBounds) {
+        std::array<double, 4> bounds{minX, maxX, minY, maxY};
+        for (std::size_t i = 0; i < bounds.size(); ++i)
+            bounds[i] = 0.75 * (*previousBounds)[i] + 0.25 * bounds[i];
+        // Expand immediately to include new extrema, ease inward as the shape shrinks.
+        minX = std::min(minX, bounds[0]);
+        maxX = std::max(maxX, bounds[1]);
+        minY = std::min(minY, bounds[2]);
+        maxY = std::max(maxY, bounds[3]);
+    }
+    lastBounds_ = {minX, maxX, minY, maxY};
     const double spanX = maxX - minX;
     const double spanY = maxY - minY;
     if (!std::isfinite(spanX) || !std::isfinite(spanY)) {
@@ -84,21 +112,24 @@ void IfsRenderer::render(Image& image) {
     constexpr double kMinimumSpan = 1e-12;
     const double scaleX = (image.width() - 1) / std::max(spanX, kMinimumSpan);
     const double scaleY = (image.height() - 1) / std::max(spanY, kMinimumSpan);
-    const double scale = 0.9 * std::min(scaleX, scaleY);
-    const double pixelCenterX = (image.width() - 1) / 2.0;
-    const double pixelCenterY = (image.height() - 1) / 2.0;
+    fitScale_ = 0.9 * std::min(scaleX, scaleY);
+    pixelCenterX_ = (image.width() - 1) / 2.0;
+    pixelCenterY_ = (image.height() - 1) / 2.0;
 
-    constexpr int kPointCount{100000};
-    for (int i = 0; i < kPointCount; ++i) {
-        const auto index = chooseTransform(rng_);
+    const double scale = fitScale_ * zoom_;
+    const double viewX = centerX + offsetX_;
+    const double viewY = centerY + offsetY_;
+
+    for (int i = 0; i < pointCount_; ++i) {
+        const auto index = chooseTransform(rng);
         point = transforms_[index].apply(point);
         if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
             image.fill(Color(0, 0, 0));
             return;
         }
 
-        const double px = pixelCenterX + ((point.x - centerX) * scale);
-        const double py = pixelCenterY - ((point.y - centerY) * scale);
+        const double px = pixelCenterX_ + ((point.x - viewX) * scale);
+        const double py = pixelCenterY_ - ((point.y - viewY) * scale);
         if (std::isfinite(px) && std::isfinite(py) && px >= 0.0 && py >= 0.0 && px <= image.width() - 1 &&
             py <= image.height() - 1) {
             image.set(static_cast<int>(std::lround(px)), static_cast<int>(std::lround(py)),
@@ -107,11 +138,110 @@ void IfsRenderer::render(Image& image) {
     }
 }
 
+bool IfsRenderer::onDrag(int dx, int dy) {
+    if (fitScale_ <= 0.0 || (dx == 0 && dy == 0))
+        return false;
+
+    const double pixelsPerUnit = fitScale_ * zoom_;
+    offsetX_ -= dx / pixelsPerUnit;
+    offsetY_ += dy / pixelsPerUnit;
+    return true;
+}
+
+bool IfsRenderer::onZoom(double factor, int px, int py) {
+    if (fitScale_ <= 0.0 || !std::isfinite(factor) || factor <= 0.0)
+        return false;
+
+    const double nextZoom = std::clamp(zoom_ * factor, 0.05, 100.0);
+    if (nextZoom == zoom_)
+        return false;
+
+    // Compensate for the scale change to keep the cursor over the same world point.
+    const double difference = (1.0 / zoom_ - 1.0 / nextZoom) / fitScale_;
+    offsetX_ += (px - pixelCenterX_) * difference;
+    offsetY_ -= (py - pixelCenterY_) * difference;
+    zoom_ = nextZoom;
+    return true;
+}
+
+void IfsRenderer::resetView() {
+    zoom_ = 1.0;
+    offsetX_ = 0.0;
+    offsetY_ = 0.0;
+}
+
 bool IfsRenderer::drawControls() {
-    ImGui::TextWrapped("Load an .ifs definition using File > Load definition.");
-    ImGui::Text("Transforms: %zu", transforms_.size());
-    ImGui::TextUnformatted("Chaos game: 100,000 points");
-    return false;
+    bool changed = ImGui::SliderInt("Points", &pointCount_, 1, 2000000, "%d",
+                                    ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+
+    if (ImGui::Button("New seed")) {
+        const unsigned int next = std::random_device{}();
+        seed_ = (next == seed_) ? seed_ + 1U : next;
+        changed = true;
+    }
+    ImGui::SameLine();
+    ImGui::Text("Seed: %u", seed_);
+
+    if (ImGui::Button("Add transform")) {
+        transforms_.push_back({0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0});
+        if (transforms_.size() == 1)
+            resetView();
+        changed = true;
+    }
+    const auto count = transforms_.size();
+    auto removeIndex = count;
+    auto swapIndex = count;
+    for (std::size_t i = 0; i < transforms_.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::TreeNode("transform", "Transform %zu", i + 1)) {
+            auto& t = transforms_[i];
+            ImGui::TextUnformatted("x' = a*x + b*y + e");
+            changed |= coefficientInput("a", t.a);
+            changed |= coefficientInput("b", t.b);
+            changed |= coefficientInput("e", t.e);
+            ImGui::TextUnformatted("y' = c*x + d*y + f");
+            changed |= coefficientInput("c", t.c);
+            changed |= coefficientInput("d", t.d);
+            changed |= coefficientInput("f", t.f);
+            double weight = t.p;
+            if (coefficientInput("Weight (p)", weight) && weight >= 0.0 &&
+                (weight > 0.0 || std::any_of(transforms_.begin(), transforms_.end(),
+                                             [&t](const auto& other) { return &other != &t && other.p > 0.0; }))) {
+                t.p = weight;
+                changed = true;
+            }
+            const bool canRemove = count == 1 || t.p == 0.0 ||
+                                   std::any_of(transforms_.begin(), transforms_.end(),
+                                               [&t](const auto& other) { return &other != &t && other.p > 0.0; });
+            ImGui::BeginDisabled(!canRemove);
+            if (ImGui::Button("Remove"))
+                removeIndex = i;
+            ImGui::EndDisabled();
+            if (!canRemove && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("Give another transform a positive weight before removing this one.");
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i == 0);
+            if (ImGui::Button("Move up"))
+                swapIndex = i - 1;
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i + 1 == count);
+            if (ImGui::Button("Move down"))
+                swapIndex = i;
+            ImGui::EndDisabled();
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+    if (removeIndex < count) {
+        transforms_.erase(transforms_.begin() + static_cast<std::ptrdiff_t>(removeIndex));
+        return true;
+    }
+    if (swapIndex < count) {
+        std::swap(transforms_[swapIndex], transforms_[swapIndex + 1]);
+        return true;
+    }
+    return changed;
 }
 
 void IfsRenderer::loadDefinition(const std::string& path) {
@@ -137,6 +267,8 @@ void IfsRenderer::loadDefinition(const std::string& path) {
     }
 
     transforms_ = std::move(loaded);
+    fitScale_ = 0.0;
+    resetView();
 }
 
 void IfsRenderer::saveDefinition(const std::string& path) const {
