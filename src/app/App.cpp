@@ -3,6 +3,7 @@
 #include "complex/BurningShipRenderer.hpp"
 #include "complex/JuliaRenderer.hpp"
 #include "complex/MandelbrotRenderer.hpp"
+#include "complex/MultibrotRenderer.hpp"
 #include "core/ImageIO.hpp"
 #include "core/ParseError.hpp"
 #include "ifs/IfsRenderer.hpp"
@@ -83,6 +84,7 @@ App::App() : window_(sf::VideoMode({1280u, 800u}), "Fractal Explorer") {
     renderers_.push_back(std::move(mandelbrot));
     renderers_.push_back(std::move(julia));
     renderers_.push_back(std::make_unique<BurningShipRenderer>());
+    renderers_.push_back(std::make_unique<MultibrotRenderer>());
     renderers_.push_back(std::make_unique<IfsRenderer>());
     renderers_.push_back(std::make_unique<LSystemRenderer>());
 }

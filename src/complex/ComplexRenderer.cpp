@@ -42,7 +42,7 @@ void ComplexRenderer::render(Image& image) {
 Color ComplexRenderer::colorFor(const EscapeResult& r) const {
     if (!r.escaped)
         return kInsideColor;
-    const double nu = smoothIterationCount(r);
+    const double nu = smoothIterationCount(r, escapeDegree());
     const auto& palettes = Palette::builtins();
     return palettes[static_cast<std::size_t>(palette_)].sample(nu * colorDensity_ / kIterationsPerCycle);
 }
