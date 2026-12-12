@@ -43,6 +43,9 @@ protected:
     /// Extra widgets drawn above the shared ones; returns true when the image must be recalculated.
     virtual bool drawExtraControls() { return false; }
 
+    /// Power d of the iteration z -> z^d + c; used to smooth the coloring. Mandelbrot/Julia: 2.
+    [[nodiscard]] virtual double escapeDegree() const { return 2.0; }
+
     /// Complex coordinates of a pixel in the last rendered image.
     [[nodiscard]] double pixelRe(int px) const { return view_.toRe(px, width_); }
     [[nodiscard]] double pixelIm(int py) const { return view_.toIm(py, height_); }

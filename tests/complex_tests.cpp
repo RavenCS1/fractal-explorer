@@ -3,6 +3,7 @@
 #include "complex/Escape.hpp"
 #include "complex/JuliaRenderer.hpp"
 #include "complex/MandelbrotRenderer.hpp"
+#include "complex/MultibrotRenderer.hpp"
 #include "complex/Palette.hpp"
 #include "core/Image.hpp"
 
@@ -158,6 +159,61 @@ void testJuliaDependsOnC() {
     CHECK(different > 100);
 }
 
+// --- Multibrot: z -> z^d + c ---
+
+void testMultibrotKnownPoints() {
+    // c = 0: z stays 0 for every power.
+    for (int d = 2; d <= 8; ++d)
+        CHECK(!MultibrotRenderer::iterate(0, 0, d, 1000, 4.0).escaped);
+    // d = 3, c = 1: z = 0, 1, 2, 9 -> |9|^2 = 81 > 4, detected after 3 steps.
+    const EscapeResult r = MultibrotRenderer::iterate(1, 0, 3, 1000, 4.0);
+    CHECK(r.escaped);
+    CHECK(r.iterations == 3);
+    CHECK_NEAR(r.magnitudeSq, 81.0, 1e-12);
+    // d = 3, c = i: z = 0, i, i^3 + i = 0, i, 0, ... -> bounded.
+    CHECK(!MultibrotRenderer::iterate(0, 1, 3, 1000, 4.0).escaped);
+}
+
+void testMultibrotPower2IsMandelbrot() {
+    for (int i = 0; i <= 25; ++i) {
+        for (int k = 0; k <= 24; ++k) {
+            const double x = -2.0 + (i * 0.1);
+            const double y = -1.2 + (k * 0.1);
+            const EscapeResult a = MultibrotRenderer::iterate(x, y, 2, 500, kSmoothBailoutSq);
+            const EscapeResult b = iterateQuadratic(0, 0, x, y, 500, kSmoothBailoutSq);
+            CHECK(a.escaped == b.escaped);
+            CHECK(a.iterations == b.iterations);
+        }
+    }
+}
+
+void testMultibrotSmoothCountIsContinuous() {
+    // d = 3 on the real axis: the set ends near c = 0.385. With the right base (3) the smooth value
+    // changes gently; with base 2 it would jump by about 0.585 at every band edge.
+    double previous = -1.0;
+    for (int i = 0; i < 2000; ++i) {
+        const double x = 0.40 + (i * 1e-4);
+        const EscapeResult r = MultibrotRenderer::iterate(x, 0, 3, 10000, kSmoothBailoutSq);
+        CHECK(r.escaped);
+        const double nu = smoothIterationCount(r, 3.0);
+        if (previous >= 0.0)
+            CHECK(std::abs(nu - previous) < 0.5);
+        previous = nu;
+    }
+}
+
+void testMultibrotRender() {
+    MultibrotRenderer m;
+    m.setDegree(99); // clamped
+    CHECK(m.degree() == MultibrotRenderer::kMaxDegree);
+    m.setDegree(4);
+    Image img(120, 100);
+    m.render(img);
+    // The view is centered at -0.25: c = -0.25 is in the set for d = 4 (black); the corner is far outside.
+    CHECK(img.get(60, 50) == Color(0, 0, 0));
+    CHECK(img.get(0, 0) != Color(0, 0, 0));
+}
+
 } // namespace
 
 int main() {
@@ -172,5 +228,9 @@ int main() {
     testMandelbrotRender();
     testRightClickPicksC();
     testJuliaDependsOnC();
+    testMultibrotKnownPoints();
+    testMultibrotPower2IsMandelbrot();
+    testMultibrotSmoothCountIsContinuous();
+    testMultibrotRender();
     return testResult();
 }

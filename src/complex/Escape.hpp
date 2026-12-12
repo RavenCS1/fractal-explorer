@@ -46,15 +46,17 @@ inline EscapeResult iterateQuadratic(double zr, double zi, double cr, double ci,
 /**
  * Turns the whole iteration count n into a continuous value
  *
- *     nu = n + 1 - log2(ln|z_n|)
+ *     nu = n + 1 - log_d(ln|z_n|)
  *
- * For points that escape, |z| roughly squares every step, so ln|z| doubles and log2(ln|z|) grows by 1 per step.
- * Subtracting it cancels the jump of n by 1 between neighbouring "bands", which is what removes the visible
- * stripes. Only valid when @p r.escaped is true.
+ * where d is the power of the iteration z -> z^d + c (2 for Mandelbrot and Julia). For points that escape,
+ * |z| is roughly raised to the power d every step, so ln|z| is multiplied by d and log_d(ln|z|) grows by 1 per
+ * step. Subtracting it cancels the jump of n by 1 between neighbouring "bands", which is what removes the visible
+ * stripes. With the wrong base (e.g. log2 for d = 3) the jumps do not cancel and rings appear.
+ * Only valid when @p r.escaped is true.
  */
-inline double smoothIterationCount(const EscapeResult& r) {
+inline double smoothIterationCount(const EscapeResult& r, double degree = 2.0) {
     const double logModulus = 0.5 * std::log(r.magnitudeSq); // ln|z| = ln(|z|^2) / 2
-    return r.iterations + 1.0 - std::log2(logModulus);
+    return r.iterations + 1.0 - (std::log(logModulus) / std::log(degree));
 }
 
 /**
