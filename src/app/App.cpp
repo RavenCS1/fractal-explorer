@@ -5,6 +5,7 @@
 #include "complex/MandelbrotRenderer.hpp"
 #include "core/ImageIO.hpp"
 #include "core/ParseError.hpp"
+#include "ifs/IfsAnimation.hpp"
 #include "ifs/IfsRenderer.hpp"
 #include "lsystem/LSystemRenderer.hpp"
 
@@ -85,6 +86,7 @@ App::App() : window_(sf::VideoMode({1280u, 800u}), "Fractal Explorer") {
     renderers_.push_back(std::make_unique<BurningShipRenderer>());
     renderers_.push_back(std::make_unique<IfsRenderer>());
     renderers_.push_back(std::make_unique<LSystemRenderer>());
+    renderers_.push_back(std::make_unique<IfsAnimation>());
 }
 
 App::~App() {

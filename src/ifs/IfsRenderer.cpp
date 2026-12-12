@@ -40,6 +40,10 @@ bool coefficientInput(const char* label, double& coefficient) {
 } // namespace
 
 void IfsRenderer::render(Image& image) {
+    renderFrame(image, nullptr);
+}
+
+void IfsRenderer::renderFrame(Image& image, const std::array<double, 4>* previousBounds) {
     fitScale_ = 0.0;
     image.fill(Color(0, 0, 0));
     if (transforms_.empty() || image.empty()) {
@@ -85,6 +89,17 @@ void IfsRenderer::render(Image& image) {
         maxY = std::max(maxY, point.y);
     }
 
+    if (previousBounds) {
+        std::array<double, 4> bounds{minX, maxX, minY, maxY};
+        for (std::size_t i = 0; i < bounds.size(); ++i)
+            bounds[i] = 0.75 * (*previousBounds)[i] + 0.25 * bounds[i];
+        // Expand immediately to include new extrema, ease inward as the shape shrinks.
+        minX = std::min(minX, bounds[0]);
+        maxX = std::max(maxX, bounds[1]);
+        minY = std::min(minY, bounds[2]);
+        maxY = std::max(maxY, bounds[3]);
+    }
+    lastBounds_ = {minX, maxX, minY, maxY};
     const double spanX = maxX - minX;
     const double spanY = maxY - minY;
     if (!std::isfinite(spanX) || !std::isfinite(spanY)) {
