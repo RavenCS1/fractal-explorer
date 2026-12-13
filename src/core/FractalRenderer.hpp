@@ -40,6 +40,24 @@ public:
     virtual void render(Image& image) = 0;
 
     /**
+     * Renders the current view for saving to a file, into an image that may be much larger than the
+     * window (high-resolution export). It must show the same part of the fractal as the last render(),
+     * only with more pixels.
+     *
+     * @param image        Target image; its size is the output size times @p supersample.
+     * @param supersample  Antialiasing factor: the application afterwards shrinks the image by this factor
+     *                     in each direction (see downsample()), so lines should be about this many pixels
+     *                     thick and point clouds this many times denser in each direction.
+     *
+     * The default simply calls render(). The application calls render() again afterwards, so view state
+     * that render() derives from the image size is restored.
+     */
+    virtual void renderExport(Image& image, int supersample) {
+        (void)supersample;
+        render(image);
+    }
+
+    /**
      * ImGui widgets in the control panel (parameters, palettes, buttons).
      * Called once per frame, inside the panel window.
      * @return true when a parameter changed and the image must be recalculated.
