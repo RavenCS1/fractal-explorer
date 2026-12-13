@@ -6,6 +6,7 @@ add_library(fe_complex STATIC
     JuliaRenderer.cpp
     BurningShipRenderer.cpp
     MultibrotRenderer.cpp
+    NewtonRenderer.cpp
     ZoomAnimation.cpp
 )
 find_package(Threads REQUIRED)

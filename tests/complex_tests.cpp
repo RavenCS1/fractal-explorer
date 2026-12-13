@@ -4,6 +4,7 @@
 #include "complex/JuliaRenderer.hpp"
 #include "complex/MandelbrotRenderer.hpp"
 #include "complex/MultibrotRenderer.hpp"
+#include "complex/NewtonRenderer.hpp"
 #include "complex/Palette.hpp"
 #include "complex/ZoomAnimation.hpp"
 #include "core/Image.hpp"
@@ -242,6 +243,43 @@ void testThreadCountDoesNotChangeImage() {
     one.render(a);
     many.render(b);
     CHECK(sameImage(a, b));
+
+    NewtonRenderer n1;
+    NewtonRenderer n8;
+    n1.setThreadCount(1);
+    n8.setThreadCount(8);
+    n1.render(a);
+    n8.render(b);
+    CHECK(sameImage(a, b));
+}
+
+// --- Newton fractal ---
+
+void testNewtonFindsRoots() {
+    // Starting at a root: converged right away to that root.
+    CHECK(NewtonRenderer::solve(1.0, 0.0, 3, 50).root == 0);
+    // Near each cube root of unity e^(2*pi*i*j/3) -> that root.
+    CHECK(NewtonRenderer::solve(-0.5, 0.85, 3, 50).root == 1);
+    CHECK(NewtonRenderer::solve(-0.5, -0.85, 3, 50).root == 2);
+    // A positive real start always goes to 1.
+    CHECK(NewtonRenderer::solve(5.0, 0.0, 3, 100).root == 0);
+    // z = 0: derivative is zero, no root.
+    CHECK(NewtonRenderer::solve(0.0, 0.0, 3, 50).root < 0);
+    // z^4 - 1: roots 1, i, -1, -i.
+    CHECK(NewtonRenderer::solve(0.1, 2.0, 4, 100).root == 1);
+    CHECK(NewtonRenderer::solve(-3.0, 0.1, 4, 100).root == 2);
+}
+
+void testNewtonRenderColorsBasins() {
+    NewtonRenderer r;
+    Image img(120, 90);
+    r.render(img);
+    // Start view centered at 0 with span 4: the right edge (x ~ 2) converges to root 1, the
+    // upper-left area to e^(2*pi*i/3); different roots get different palette colors.
+    const Color right = img.get(119, 45);
+    const Color upperLeft = img.get(20, 5);
+    CHECK(right != Color(0, 0, 0));
+    CHECK(right != upperLeft);
 }
 
 // --- palette files ---
@@ -341,6 +379,8 @@ int main() {
     testMultibrotSmoothCountIsContinuous();
     testMultibrotRender();
     testThreadCountDoesNotChangeImage();
+    testNewtonFindsRoots();
+    testNewtonRenderColorsBasins();
     testPaletteSaveLoadRoundTrip();
     testPaletteLoadErrors();
     testZoomAnimationViews();
