@@ -3,6 +3,7 @@
 #include "core/LineReader.hpp"
 #include "core/ParseError.hpp"
 
+#include <array>
 #include <charconv>
 #include <cmath>
 
@@ -57,6 +58,26 @@ int parseInteger(const LineReader& in, const std::string& s) {
     return value;
 }
 
+// Fails on the second occurrence of a keyword that may appear only once.
+void markSeen(const LineReader& in, bool& seen, const std::string& key) {
+    if (seen)
+        in.fail("Duplicate '" + key + "'");
+    seen = true;
+}
+
+// "F=F+F-F-F+F" -> rules['F'] = "F+F-F-F+F"
+void parseRule(const LineReader& in, const std::string& value, std::map<char, std::string>& rules) {
+    const std::size_t eq = value.find('=');
+    if (eq == std::string::npos)
+        in.fail("Expected rule in form X=...");
+    const std::string lhs = trim(value.substr(0, eq));          // "F"
+    const std::string rhs = removeSpaces(value.substr(eq + 1)); // "F+F-F-F+F" (may be empty!)
+    if (lhs.size() != 1)
+        in.fail("Rule must replace exactly one symbol");
+    if (!rules.emplace(lhs[0], rhs).second)
+        in.fail(std::string("Duplicate rule for '") + lhs[0] + "'");
+}
+
 } // namespace
 
 LSystem LSystem::parse(LineReader& in) {
@@ -70,42 +91,25 @@ LSystem LSystem::parse(LineReader& in) {
         std::string value = (space == std::string::npos) ? "" : trim(line.substr(space + 1)); // "F=F+F-F-F+F"
 
         if (key == "axiom") {
-            if (hasAxiom)
-                in.fail("Duplicate 'axiom'");
+            markSeen(in, hasAxiom, key);
             value = removeSpaces(value); // "F + F" -> "F+F"
             if (value.empty())
                 in.fail("Empty axiom");
             result.axiom = value;
-            hasAxiom = true;
         } else if (key == "rule") {
-            const std::size_t eq = value.find('=');
-            if (eq == std::string::npos)
-                in.fail("Expected rule in form X=...");
-            std::string lhs = trim(value.substr(0, eq));          // "F"
-            std::string rhs = removeSpaces(value.substr(eq + 1)); // "F+F-F-F+F" (may be empty!)
-            if (lhs.size() != 1)
-                in.fail("Rule must replace exactly one symbol");
-            if (!result.rules.emplace(lhs[0], rhs).second)
-                in.fail(std::string("Duplicate rule for '") + lhs[0] + "'");
+            parseRule(in, value, result.rules);
         } else if (key == "angle") {
-            if (hasAngle)
-                in.fail("Duplicate 'angle'");
+            markSeen(in, hasAngle, key);
             result.angle = parseNumber(in, value); // from_chars + in.fail on error
-            hasAngle = true;
         } else if (key == "heading") {
-            if (hasHeading)
-                in.fail("Duplicate 'heading'");
+            markSeen(in, hasHeading, key);
             result.heading = parseNumber(in, value);
-            hasHeading = true;
-
         } else if (key == "iterations") {
-            if (hasIterations)
-                in.fail("Duplicate 'iterations'");
+            markSeen(in, hasIterations, key);
             const int n = parseInteger(in, value);
             if (n < 0 || n > kMaxIterations)
                 in.fail("Iterations must be between 0 and " + std::to_string(kMaxIterations));
             result.iterations = n;
-            hasIterations = true;
         } else {
             in.fail("Unknown keyword '" + key + "'");
         }
@@ -160,12 +164,12 @@ std::string LSystem::toText() const {
     for (const auto& [symbol, replacement] : rules)
         text += std::string("rule ") + symbol + "=" + replacement + "\n";
 
-    char buf[32];
-    const auto res = std::to_chars(buf, buf + sizeof(buf), angle);
-    text += "angle " + std::string(buf, res.ptr) + "\n";
+    std::array<char, 32> buf{};
+    const auto res = std::to_chars(buf.data(), buf.data() + buf.size(), angle);
+    text += "angle " + std::string(buf.data(), res.ptr) + "\n";
     if (heading != 0.0) {
-        const auto h = std::to_chars(buf, buf + sizeof(buf), heading);
-        text += "heading " + std::string(buf, h.ptr) + "\n";
+        const auto h = std::to_chars(buf.data(), buf.data() + buf.size(), heading);
+        text += "heading " + std::string(buf.data(), h.ptr) + "\n";
     }
 
     text += "iterations " + std::to_string(iterations) + "\n";
