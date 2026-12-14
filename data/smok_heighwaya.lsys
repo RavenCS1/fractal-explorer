@@ -1,0 +1,6 @@
+# Smok Heighwaya
+axiom FX
+rule X=X+YF+
+rule Y=-FX-Y
+angle 90
+iterations 10

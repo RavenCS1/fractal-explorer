@@ -23,11 +23,17 @@ struct BuiltIn {
     const char* text; // the same format as a .lsys file
 };
 
-const BuiltIn kBuiltIns[] = {
-    {"Koch curve", "axiom F\nrule F=F+F-F-F+F\nangle 90\niterations 4\n"},
-    {"Heighway dragon", "axiom FX\nrule X=X+YF+\nrule Y=-FX-Y\nangle 90\niterations 10\n"},
-    {"Plant", "axiom X\nrule X=F+[[X]-X]-F[-FX]+X\nrule F=FF\nangle 25\nheading 90\niterations 5\n"},
+// The same definitions are in data/koch.lsys, data/smok_heighwaya.lsys and data/roslina.lsys.
+const std::array<BuiltIn, 3> kBuiltIns = {
+    {
+        {"Koch curve", "axiom F\nrule F=F+F-F-F+F\nangle 90\niterations 4\n"},
+        {"Heighway dragon", "axiom FX\nrule X=X+YF+\nrule Y=-FX-Y\nangle 90\niterations 10\n"},
+        {"Plant", "axiom X\nrule X=F+[[X]-X]-F[-FX]+X\nrule F=FF\nangle 25\nheading 90\niterations 5\n"},
+    },
 };
+
+constexpr Color kBackground(20, 20, 30);
+constexpr Color kLineColor(220, 220, 220);
 
 // Copies s into a zero-terminated buffer for ImGui (cut if too long).
 template <std::size_t N> void copyToBuffer(const std::string& s, std::array<char, N>& buf) {
@@ -43,7 +49,7 @@ LSystemRenderer::LSystemRenderer() {
 }
 
 void LSystemRenderer::loadBuiltIn(int index) {
-    const BuiltIn& b = kBuiltIns[index];
+    const BuiltIn& b = kBuiltIns[static_cast<std::size_t>(index)];
     LineReader in = LineReader::fromString(b.text);
     lsystem_ = LSystem::parse(in);
     builtIn_ = index;
@@ -51,31 +57,42 @@ void LSystemRenderer::loadBuiltIn(int index) {
     syncEditFields();
 }
 
+void LSystemRenderer::expandIfNeeded() {
+    if (!needsExpand_)
+        return;
+    LSystem::Expansion e = lsystem_.expand();
+    commands_ = std::move(e.text);
+    limitReached_ = e.limitReached;
+    iterationsDone_ = e.iterationsDone;
+    needsExpand_ = false;
+}
+
 void LSystemRenderer::render(Image& image) {
-    if (needsExpand_) {
-        LSystem::Expansion e = lsystem_.expand();
-        commands_ = std::move(e.text);
-        limitReached_ = e.limitReached;
-        iterationsDone_ = e.iterationsDone;
-        needsExpand_ = false;
-    }
-    image.fill(Color(20, 20, 30));
-    Turtle(lsystem_.angle, lsystem_.heading).draw(commands_, image, Color(220, 220, 220));
+    expandIfNeeded();
+    image.fill(kBackground);
+    Turtle(lsystem_.angle, lsystem_.heading).draw(commands_, image, kLineColor);
+}
+
+void LSystemRenderer::renderExport(Image& image, int supersample) {
+    expandIfNeeded();
+    image.fill(kBackground);
+    Turtle(lsystem_.angle, lsystem_.heading).draw(commands_, image, kLineColor, supersample);
 }
 
 bool LSystemRenderer::drawControls() {
     bool changed = false;
 
-    const char* preview = builtIn_ >= 0 ? kBuiltIns[builtIn_].name : "Custom";
+    const char* preview = builtIn_ >= 0 ? kBuiltIns[static_cast<std::size_t>(builtIn_)].name : "Custom";
     if (ImGui::BeginCombo("Curve", preview)) {
-        for (int i = 0; i < static_cast<int>(std::size(kBuiltIns)); ++i) {
-            if (ImGui::Selectable(kBuiltIns[i].name, i == builtIn_)) {
+        for (int i = 0; i < static_cast<int>(kBuiltIns.size()); ++i) {
+            if (ImGui::Selectable(kBuiltIns[static_cast<std::size_t>(i)].name, i == builtIn_)) {
                 loadBuiltIn(i); // picking the same curve again resets its iterations and angle
                 changed = true;
             }
         }
         ImGui::EndCombo();
     }
+    ImGui::TextDisabled("More in data/*.lsys (File > Load definition)");
 
     ImGui::SeparatorText("Definition");
     ImGui::InputText("Axiom", axiomBuf_.data(), axiomBuf_.size());

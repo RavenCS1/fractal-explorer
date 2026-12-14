@@ -80,7 +80,7 @@ Bounds Turtle::measure(const std::string& commands) const {
     return b;
 }
 
-void Turtle::draw(const std::string& commands, Image& image, Color color) const {
+void Turtle::draw(const std::string& commands, Image& image, Color color, int thickness) const {
     const Bounds b = measure(commands);
     if (b.empty || image.empty())
         return;
@@ -106,7 +106,14 @@ void Turtle::draw(const std::string& commands, Image& image, Color color) const 
     const auto toPx = [&](double x) { return static_cast<int>(std::lround(imageCenterX + ((x - centerX) * scale))); };
     const auto toPy = [&](double y) { return static_cast<int>(std::lround(imageCenterY - ((y - centerY) * scale))); };
 
+    // A thick line = the 1-pixel line repeated with every offset of a thickness x thickness square.
+    thickness = std::max(1, thickness);
+    const int lo = -(thickness - 1) / 2;
+    const int hi = lo + thickness;
     walk(commands, [&](double x0, double y0, double x1, double y1) {
-        image.drawLine(toPx(x0), toPy(y0), toPx(x1), toPy(y1), color);
+        const int px0 = toPx(x0), py0 = toPy(y0), px1 = toPx(x1), py1 = toPy(y1);
+        for (int oy = lo; oy < hi; ++oy)
+            for (int ox = lo; ox < hi; ++ox)
+                image.drawLine(px0 + ox, py0 + oy, px1 + ox, py1 + oy, color);
     });
 }
