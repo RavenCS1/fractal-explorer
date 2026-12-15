@@ -1,0 +1,1451 @@
+% Eksplorator fraktali - dokumentacja projektu (zgodna ze wzorcem dokumentacji)
+% Kompilacja: pdflatex dokumentacja.tex (dwa razy, dla spisu treści)
+% Obrazy fraktali: katalog img/ obok tego pliku; logo: ../common/AGH.pdf
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{fancyvrb}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+
+\newcommand{\kod}[1]{\texttt{#1}}
+\newcommand{\tak}{\textcolor{green!50!black}{\textbf{tak}}}
+\newcommand{\czesc}{\textcolor{orange!80!black}{\textbf{częściowo}}}
+\newcommand{\nie}{\textcolor{red!70!black}{\textbf{nie}}}
+\fvset{frame=single,fontsize=\small,framesep=6pt}
+
+% Obraz fraktala z katalogu img/ (ramka zastępcza, gdy pliku brak).
+\newcommand{\fraktal}[2]{%
+  \IfFileExists{img/#1}
+    {\includegraphics[width=#2]{img/#1}}
+    {\fbox{\parbox[c][0.6\linewidth][c]{#2}{\centering\small brak pliku img/#1}}}}
+
+\tikzset{
+  blok/.style={draw, rounded corners=2pt, align=center, minimum height=8mm,
+               inner sep=4pt, font=\small, fill=white},
+  decyzja/.style={draw, diamond, aspect=2.2, align=center, inner sep=1pt, font=\small},
+  strzalka/.style={-{Stealth[length=2.2mm]}, thick},
+  modul/.style={draw, rounded corners=3pt, align=center, font=\small, inner sep=5pt,
+                minimum width=3.2cm, minimum height=1.1cm},
+}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \IfFileExists{AGH.pdf}
+      {\includegraphics[width=0.3\textwidth]{AGH.pdf}}
+      {\IfFileExists{../common/AGH.pdf}
+        {\includegraphics[width=0.3\textwidth]{../common/AGH.pdf}}
+        {\fbox{\parbox[c][4cm][c]{0.3\textwidth}{\centering logo AGH}}}}\\[1cm]
+    \textsc{\LARGE Akademia Górniczo-Hutnicza\\
+    im. Stanisława Staszica w Krakowie}\\[2cm]
+    \textsc{\Large Wydział Fizyki i Informatyki Stosowanej}\\[1cm]
+    \textsc{\large Interfejsy użytkownika i biblioteki graficzne}\\[1cm]
+    {\huge \bfseries Eksplorator fraktali}\\[0.4cm]
+    {\Large Dokumentacja projektu}\\[2cm]
+    {\Large \textbf{Autorzy}}\\[0.5cm]
+    {\large Jakub Piela (kapitan)\\[2pt] Marcel Gładysz\\[2pt] Patryk Pilch}\\
+    \vfill
+    \begin{flushright}
+    \textbf{Prowadzący:} dr inż. Janusz Malinowski\\
+    \textbf{Temat:} własny\\
+    \textbf{Rok akademicki:} 2026/2027\\
+    \textbf{Termin oddania:} 27.01.2027\\
+    \end{flushright}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------
+\section{Tytuł projektu i autorzy}
+
+\textbf{Eksplorator fraktali} -- program do generowania, interaktywnego
+oglądania i animowania fraktali.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+  \toprule
+  Autor & Zakres prac \\
+  \midrule
+  \textbf{Jakub Piela} (kapitan) &
+    rdzeń aplikacji (okno, pętla zdarzeń, menu, panel, pasek stanu, okna
+    dialogowe), część wspólna (\kod{Image}, \kod{LineReader},
+    \kod{FractalRenderer}), konfiguracja projektu (CMake, clang-format,
+    clang-tidy, Doxygen), zbiory Mandelbrota i Julii, płynne kolorowanie
+    i palety, fraktal Newtona, edytor palet, obliczenia wielowątkowe,
+    animacja przybliżania, zapis w wysokiej rozdzielczości, dokumentacja \\
+  \textbf{Marcel Gładysz} &
+    fraktale IFS: wczytywanie i zapis plików \kod{.ifs}, gra w chaos,
+    kolorowanie, automatyczne dopasowanie do okna, przybliżanie i przesuwanie,
+    edytor współczynników, animacja przejścia między fraktalami i plik
+    scenariusza, przypięcie bibliotek jako submodułów git \\
+  \textbf{Patryk Pilch} &
+    L-systemy: parser plików \kod{.lsys}, przepisywanie napisów z limitem
+    długości, grafika żółwia z rozgałęzieniami, wbudowane krzywe, edycja
+    aksjomatu i reguł w panelu, zapis definicji; fraktale Burning Ship
+    i Multibrot \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Testy jednostkowe każdy pisał do swojego modułu.
+
+% ---------------------------------------------------------------
+\section{Opis projektu}
+
+Eksplorator fraktali to program w C++ do generowania i interaktywnego
+oglądania fraktali z trzech rodzin:
+\begin{itemize}
+  \item \textbf{fraktale zespolone} -- zbiór Mandelbrota, zbiory Julii,
+        Burning Ship, Multibrot ($z^n + c$) i fraktal Newtona ($z^n - 1$),
+  \item \textbf{fraktale IFS} -- atraktory układów przekształceń afinicznych
+        rysowane grą w chaos, np.\ trójkąt Sierpińskiego i paproć Barnsleya,
+  \item \textbf{L-systemy} -- gramatyki przepisywania napisów rysowane grafiką
+        żółwia, np.\ krzywa Kocha, smok Heighwaya i roślina.
+\end{itemize}
+
+Użytkownik przybliża i przesuwa widok myszą lub klawiaturą, zmienia parametry
+i palety kolorów w panelu sterowania, a bieżący obraz zapisuje do pliku PNG
+lub BMP -- także w rozdzielczości większej niż okno, z wygładzaniem krawędzi.
+Program tworzy dwa rodzaje animacji zapisywanych jako ponumerowane klatki:
+\textbf{płynne przejście (,,morfing'') przez kolejne fraktale IFS} oraz
+\textbf{przybliżanie fraktala zespolonego} w wybrany punkt.
+
+Każdy piksel obrazu liczy nasz kod na procesorze. Biblioteki służą wyłącznie
+do otwarcia okna, obsługi zdarzeń, wyświetlenia gotowego bufora pikseli,
+narysowania panelu sterowania i zapisu plików graficznych.
+
+Animacja przejścia między fraktalami IFS nawiązuje do tematu nr~25
+(,,Generowanie i animacja fraktali''); projekt rozszerza ten zakres
+o fraktale zespolone i L-systemy.
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{mandelbrot.png}{\linewidth}\caption{zbiór Mandelbrota}\end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{julia.png}{\linewidth}\caption{zbiór Julii, $c = -0{,}123 + 0{,}745i$}\end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{mandelbrot_zoom.png}{\linewidth}\caption{przybliżenie ok.\ $2{,}3 \cdot 10^4$ razy}\end{subfigure}\\[6pt]
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{burning_ship.png}{\linewidth}\caption{Burning Ship}\end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{multibrot.png}{\linewidth}\caption{Multibrot, $n = 4$}\end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{newton.png}{\linewidth}\caption{fraktal Newtona, $z^3 - 1$}\end{subfigure}\\[6pt]
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{sierpinski.png}{\linewidth}\caption{trójkąt Sierpińskiego (IFS)}\end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{paproc.png}{\linewidth}\caption{paproć Barnsleya (IFS)}\end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}\centering
+    \fraktal{roslina.png}{\linewidth}\caption{roślina (L-system)}\end{subfigure}
+  \caption{Obrazy wygenerowane przez program w domyślnym rozmiarze obszaru
+    fraktala ($940 \times 752$ pikseli), z domyślną paletą.}
+  \label{fig:galeria}
+\end{figure}
+
+% ---------------------------------------------------------------
+\section{Założenia wstępne przyjęte w realizacji projektu}
+
+\begin{itemize}
+  \item \textbf{Język i środowisko:} C++17, Visual Studio 2026 na Windows~11.
+        Projekt budujemy przez CMake, więc kompiluje się i działa także na
+        Linuksie (GCC); na tym systemie wykonaliśmy pomiary z
+        rozdziału~\ref{sec:wydajnosc}. Biblioteki są linkowane statycznie,
+        więc program nie potrzebuje dodatkowych plików DLL.
+  \item \textbf{Biblioteki z wykładu:} SFML~3.1 (okno, zdarzenia, tekstura
+        z buforem pikseli, zapis PNG i BMP), Dear ImGui z nakładką ImGui-SFML
+        (menu, panel sterowania, okna komunikatów) oraz ImGuiFileDialog (okna
+        wyboru plików i katalogów).
+  \item \textbf{Bez OpenGL i DirectX w naszym kodzie:} obliczenia, kolorowanie,
+        rysowanie odcinków, skalowanie i wygładzanie obrazu wykonuje nasz kod
+        na CPU, w buforze \kod{Image}.
+  \item \textbf{Działanie bez plików wejściowych:} każdy tryb startuje
+        z gotowym fraktalem (Mandelbrot, trójkąt Sierpińskiego, krzywa Kocha,
+        przejście Sierpiński $\to$ paproć). Wszystkie parametry można ustawić
+        w panelu. Pliki są opcjonalne i służą do wczytywania oraz zapisu
+        gotowych ustawień; przykłady są w katalogu \kod{data/}.
+  \item \textbf{Okno} jest skalowalne. Po zmianie rozmiaru obraz jest
+        przeliczany w nowej rozdzielczości, a nie rozciągany.
+  \item \textbf{Płynna praca:} fraktale zespolone liczymy na wszystkich
+        rdzeniach procesora. Animacje generujemy po jednej klatce na obieg
+        pętli głównej, dzięki czemu okno cały czas reaguje, pokazuje bieżącą
+        klatkę i pasek postępu, a generowanie można przerwać.
+  \item \textbf{Odporność na błędy:} błędne pliki nie zamykają programu.
+        Wyświetlamy komunikat z numerem wiersza, a poprzednie ustawienia
+        zostają bez zmian.
+  \item \textbf{Precyzja:} obliczenia w typie \kod{double}. Przybliżanie
+        zatrzymujemy przy rozmiarze piksela $10^{-14}$, poniżej którego
+        sąsiednie piksele dostawałyby te same współrzędne.
+  \item \textbf{Zakres:} rezygnujemy z fraktali IFS 3D z listy wymagań
+        rozszerzonych (uzasadnienie w rozdziale~\ref{sec:raport}).
+  \item \textbf{Oddanie projektu:} archiwum \kod{numer\_projektu.7z}
+        (kompresja Ultra) z katalogami \kod{DOC} (dokumentacja w PDF),
+        \kod{SRC} (źródła) i \kod{BIN} (program dla Windows).
+\end{itemize}
+
+% ---------------------------------------------------------------
+\section{Analiza projektu}
+
+\subsection{Specyfikacja danych wejściowych}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+  \toprule
+  Rodzaj & Format & Zawartość \\
+  \midrule
+  Interakcja & mysz, klawiatura, panel &
+    przybliżanie, przesuwanie, wybór $c$, parametry fraktali, palety,
+    ustawienia animacji i zapisu \\
+  Definicja IFS & plik \kod{.ifs} &
+    jedno przekształcenie w wierszu: \kod{a b c d e f p} \\
+  L-system & plik \kod{.lsys} &
+    słowa kluczowe \kod{axiom}, \kod{rule}, \kod{angle}, \kod{iterations},
+    opcjonalnie \kod{heading} \\
+  Scenariusz animacji & plik \kod{.anim} &
+    rozmiar klatek, liczba punktów, kolejne fraktale IFS, liczba klatek
+    każdego przejścia \\
+  Paleta kolorów & plik \kod{.pal} &
+    punkty kontrolne gradientu: \kod{pozycja r g b} \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Wszystkie pliki są tekstowe. Wspólne zasady (realizuje je klasa
+\kod{LineReader}): znak \kod{\#} zaczyna komentarz do końca wiersza, puste
+wiersze są pomijane, liczby można rozdzielać spacjami, tabulatorami lub
+przecinkami, dopuszczalny jest zapis wykładniczy (\kod{1e-3}) i znak \kod{+}.
+Końce wierszy w stylu Windows i Linuksa są obsługiwane tak samo.
+
+\textbf{Plik \kod{.ifs}.} Każdy wiersz to przekształcenie
+$x' = ax + by + e$, $y' = cx + dy + f$ oraz waga $p \ge 0$, z jaką jest ono
+losowane w grze w chaos. Wagi nie muszą sumować się do 1, ale co najmniej
+jedna musi być dodatnia. Przykład -- trójkąt Sierpińskiego
+(\kod{data/sierpinski.ifs}):
+
+\begin{Verbatim}
+# a b c d e f p
+0.5 0 0 0.5 0    0    0.3333
+0.5 0 0 0.5 0.5  0    0.3333
+0.5 0 0 0.5 0.25 0.5  0.3334
+\end{Verbatim}
+
+\textbf{Plik \kod{.lsys}.} Słowa kluczowe mogą występować w dowolnej
+kolejności; \kod{axiom}, \kod{angle} i \kod{iterations} są obowiązkowe
+i mogą wystąpić tylko raz, reguł \kod{rule} może być wiele (po jednej na
+symbol). Liczba iteracji należy do przedziału $[0, 15]$. \kod{heading} to
+początkowy kierunek żółwia w stopniach (0 -- w prawo, 90 -- w górę).
+Przykład -- roślina (\kod{data/roslina.lsys}):
+
+\begin{Verbatim}
+axiom X
+rule X=F+[[X]-X]-F[-FX]+X
+rule F=FF
+angle 25
+heading 90
+iterations 5
+\end{Verbatim}
+
+\textbf{Plik \kod{.anim}.} Pierwszy wiersz zawiera szerokość i wysokość
+klatki (2--4096) oraz liczbę punktów na klatkę (do 2~mln). Dalej liczba
+fraktali (co najmniej 2) i kolejne fraktale: liczba przekształceń, wiersze
+\kod{a b c d e f p}, a między fraktalami liczba klatek przejścia (co
+najmniej 2). Pełny przykład z czterema fraktalami jest w pliku
+\kod{data/sierpinski\_paproc.anim}:
+
+\begin{Verbatim}
+# szerokosc wysokosc punkty_na_klatke
+800 600 200000
+# liczba fraktali
+2
+# fraktal 1: liczba przeksztalcen, potem wiersze a b c d e f p
+3
+0.5 0 0 0.5 0    0    0.3333
+0.5 0 0 0.5 0.5  0    0.3333
+0.5 0 0 0.5 0.25 0.5  0.3334
+# liczba klatek przejscia do fraktala 2
+60
+# fraktal 2: paproc Barnsleya
+4
+ 0.00  0.00  0.00  0.16  0  0     0.01
+ 0.85  0.04 -0.04  0.85  0  1.6   0.85
+ 0.20 -0.26  0.23  0.22  0  1.6   0.07
+-0.15  0.28  0.26  0.24  0  0.44  0.07
+\end{Verbatim}
+
+\textbf{Plik \kod{.pal}.} Jeden punkt kontrolny w wierszu: pozycja
+w przedziale $[0, 1)$, rosnąca z wiersza na wiersz, i składowe
+\kod{r g b} -- liczby całkowite 0--255. Paleta musi mieć co najmniej dwa
+punkty (przykład: \kod{data/zachod\_slonca.pal}).
+
+\begin{Verbatim}
+# position r g b
+0.0   20   0  40
+0.55 240  90  40
+0.75 255 210 120
+\end{Verbatim}
+
+\textbf{Błędy.} Zła liczba wartości w wierszu, niepoprawna liczba, wartość
+spoza zakresu, nieznane lub powtórzone słowo kluczowe, brak wymaganej sekcji
+i brak pliku kończą wczytywanie wyjątkiem \kod{ParseError}. Aplikacja
+pokazuje okno z komunikatem, np.\ \kod{Line 3: Expected 7 numbers, got 6},
+a bieżący fraktal się nie zmienia.
+
+\subsection{Opis oczekiwanych danych wyjściowych}
+
+\begin{itemize}
+  \item \textbf{Obraz na ekranie:} fraktal w obszarze okna, przeliczany po
+        każdej zmianie widoku, parametrów lub rozmiaru okna.
+  \item \textbf{Plik obrazu:} bieżący widok zapisany jako PNG lub BMP (format
+        wynika z rozszerzenia nazwy pliku). Rozmiar to obszar fraktala
+        pomnożony przez wybrany współczynnik 1--8, opcjonalnie z wygładzaniem
+        $k \times k$ próbek na piksel ($k = 1..4$).
+  \item \textbf{Animacje:} seria plików \kod{klatka\_0000.png},
+        \kod{klatka\_0001.png}, \ldots\ (lub \kod{.bmp}) w nowo utworzonym
+        podkatalogu \kod{ifs-animation-N} albo \kod{zoom-animation-N}
+        wybranego katalogu. Numer ma co najmniej 4 cyfry, więc pliki sortują się
+        we właściwej kolejności. Kolejno oglądane tworzą płynną animację.
+        Liczba plików jest równa sumie liczb klatek wszystkich przejść
+        (animacja IFS) albo zadanej liczbie klatek (przybliżanie).
+  \item \textbf{Definicje:} bieżące ustawienia IFS lub L-systemu zapisane do
+        plików \kod{.ifs} i \kod{.lsys}, a bieżąca paleta do pliku \kod{.pal}.
+        Współczynniki zapisujemy z pełną precyzją typu \kod{double}, więc po
+        ponownym wczytaniu otrzymujemy identyczny fraktal.
+  \item \textbf{Pasek stanu:} współrzędne punktu pod kursorem, rozmiar piksela
+        (fraktale zespolone) i czas obliczenia ostatniego obrazu.
+\end{itemize}
+
+\subsection{Zdefiniowanie struktur danych}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{11.6cm}@{}}
+  \toprule
+  Struktura & Zawartość \\
+  \midrule
+  \endhead
+  \multicolumn{2}{@{}l}{\textit{Część wspólna (\kod{src/core})}} \\
+  \kod{Color} & kolor RGBA, 4 bajty w kolejności r, g, b, a -- ten sam układ,
+                którego oczekują \kod{sf::Texture} i \kod{sf::Image}, więc
+                bufor przekazujemy bez kopiowania \\
+  \kod{Image} & bufor pikseli \kod{std::vector<Color>} wiersz po wierszu oraz
+                szerokość i wysokość; bezpieczny zapis piksela, odcinek
+                (Bresenham) \\
+  \kod{LineReader} & cały plik w pamięci, pozycja odczytu, bieżący wiersz
+                     i jego numer \\
+  \kod{ParseError} & wyjątek (\kod{std::runtime\_error}) z numerem wiersza \\
+  \kod{FractalRenderer} & interfejs wspólny dla wszystkich trybów
+                          (rozdział~\ref{sec:kodowanie}) \\
+  \multicolumn{2}{@{}l}{\textit{Fraktale zespolone (\kod{src/complex})}} \\
+  \kod{ComplexView} & środek widoku $(c_x, c_y)$ i skala $s$ -- rozmiar
+                      piksela w jednostkach płaszczyzny zespolonej \\
+  \kod{EscapeResult} & wynik iteracji punktu: liczba kroków, $|z|^2$ w chwili
+                       ucieczki, czy punkt uciekł \\
+  \kod{Palette} & nazwa i \kod{std::vector<Stop>}; \kod{Stop} to pozycja
+                  $t \in [0, 1)$ i kolor \\
+  \kod{NewtonRenderer::}\allowbreak\kod{Result} & numer pierwiastka (lub $-1$) i liczba kroków
+                                 metody Newtona \\
+  \kod{ZoomAnimation} & ustawienia (liczba klatek, rozmiar, format), widok
+                        początkowy i końcowy, liczba zapisanych klatek,
+                        ostatnia klatka (\kod{Image}), katalog wyjściowy \\
+  \multicolumn{2}{@{}l}{\textit{Fraktale IFS (\kod{src/ifs})}} \\
+  \kod{Point} & punkt płaszczyzny $(x, y)$ \\
+  \kod{AffineTransform} & współczynniki $a, b, c, d, e, f$ i waga $p$ --
+                          w kolejności wiersza pliku \kod{.ifs} \\
+  \kod{IfsPreset} & nazwa i \kod{std::vector<AffineTransform>} --
+                    wbudowany fraktal \\
+  \kod{IfsAnimation} & ciąg fraktali \kod{std::vector<std::vector<AffineTransform>>},
+                       liczby klatek przejść, nazwy, ustawienia eksportu,
+                       numer bieżącego przejścia i klatki \\
+  \multicolumn{2}{@{}l}{\textit{L-systemy (\kod{src/lsystem})}} \\
+  \kod{LSystem} & aksjomat, reguły \kod{std::map<char, std::string>}, kąt,
+                  kierunek początkowy, liczba iteracji \\
+  \kod{LSystem::Expansion} & rozwinięty napis, liczba wykonanych iteracji,
+                             czy zadziałał limit długości \\
+  \kod{TurtleState} & pozycja $(x, y)$ i kierunek żółwia; rozgałęzienia na
+                      \kod{std::stack<TurtleState>} \\
+  \kod{Bounds} & prostokąt otaczający narysowane odcinki \\
+  \bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{Specyfikacja interfejsu użytkownika}
+\label{sec:ui}
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+  \draw[thick, rounded corners=2pt] (0,0) rectangle (15,9.2);
+  \draw (0,8.7) -- (15,8.7);
+  \node[anchor=west] at (0.15,8.95) {\textbf{File}\quad \textbf{View}\quad \textbf{Help}};
+  \draw (0,0.45) -- (15,0.45);
+  \node[anchor=west] at (0.15,0.22)
+    {\footnotesize x = -0.7436438870, y = 0.1318259042\quad scale: 2.11e-07\qquad render time: 33 ms};
+  \fill[gray!12] (0,0.45) rectangle (10.2,8.7);
+  \node[align=center] at (5.1,4.6) {\textbf{Obszar fraktala}\\[4pt]
+    kółko lub \kod{+}/\kod{-} -- przybliżanie w punkt pod kursorem\\
+    przeciąganie lub strzałki -- przesuwanie\\
+    \kod{R} lub \kod{Home} -- widok startowy\\
+    prawy przycisk na zbiorze Mandelbrota -- zbiór Julii dla $c$};
+  \draw (10.2,0.45) -- (10.2,8.7);
+  \node[anchor=north west, align=left, font=\footnotesize] at (10.3,8.55) {
+    \small\textbf{Mode:} Mandelbrot $\blacktriangledown$\\[3pt]
+    \small\textbf{parametry trybu}\\
+    $c$, potęga $n$, współczynniki IFS,\\
+    aksjomat i reguły L-systemu\\[3pt]
+    Iterations \ \rule{1.6cm}{2pt}\\
+    Palette: Classic $\blacktriangledown$\\
+    \textcolor{blue!70!black}{\rule{0.7cm}{6pt}}\textcolor{orange}{\rule{0.7cm}{6pt}}\textcolor{black!70}{\rule{0.7cm}{6pt}}\ podgląd\\
+    Color density \ \rule{1.2cm}{2pt}\\[3pt]
+    $\blacktriangleright$ \textbf{Palette editor}\\
+    {[}Reset view{]}\\[3pt]
+    $\blacktriangleright$ \textbf{Zoom animation}\\
+    \quad Frames, Frame width/height\\
+    \quad {[}Generate zoom frames...{]}\\
+    \quad pasek postępu \ {[}Stop{]}\\[3pt]
+    {[}Save image...{]}};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Układ okna.} Okno (domyślnie $1280 \times 800$, skalowalne) składa
+się z czterech części: menu u góry, obszaru fraktala, panelu sterowania
+o stałej szerokości 340 pikseli po prawej stronie i paska stanu u dołu.
+Obszar fraktala zajmuje całą resztę okna i po zmianie jego rozmiaru obraz
+jest przeliczany w nowej rozdzielczości.
+
+\textbf{Menu.}
+\begin{itemize}
+  \item \textbf{File} -- \textit{Load definition\ldots}, \textit{Save
+        definition\ldots} (wyszarzone w trybach bez plików definicji, czyli
+        w fraktalach zespolonych i animacji IFS), \textit{Save image\ldots},
+        \textit{Quit}.
+  \item \textbf{View} -- \textit{Reset view} (powrót do widoku startowego).
+  \item \textbf{Help} -- \textit{About} (nazwa programu i autorzy).
+\end{itemize}
+
+\textbf{Panel sterowania.} Na górze lista \textit{Mode} z ośmioma trybami:
+Mandelbrot, Julia, Burning Ship, Multibrot, Newton, IFS, L-system,
+IFS animation. Pod nią widżety bieżącego trybu, a na dole przycisk
+\textit{Save image\ldots}.
+
+\begin{itemize}
+  \item \textbf{Fraktale zespolone} (wspólna część): suwak \textit{Iterations}
+        (16--10\,000, skala logarytmiczna), lista \textit{Palette} z paskiem
+        podglądu gradientu, suwak \textit{Color density} (0,1--8 cykli palety
+        na 32 iteracje), przycisk \textit{Reset view}, ostrzeżenie o granicy
+        precyzji \kod{double}. Rozwijana sekcja \textit{Palette editor}: dla
+        każdego punktu kontrolnego próbnik koloru, suwak pozycji (ograniczony
+        do przedziału między sąsiadami) i przycisk \textit{Remove}; pod spodem
+        \textit{Add stop}, \textit{Load\ldots}, \textit{Save\ldots}. Rozwijana
+        sekcja \textit{Zoom animation}: liczba klatek, rozmiar klatki, format
+        (PNG/BMP), przycisk \textit{Generate zoom frames\ldots} (wybór katalogu),
+        pasek postępu, ścieżka wyjściowa i przycisk \textit{Stop}.
+  \item \textbf{Julia:} pola \textit{Re(c)} i \textit{Im(c)} oraz lista
+        \textit{Presets} (m.in.\ królik Douady'ego, dendryt, San Marco,
+        dysk Siegela). \textbf{Mandelbrot:} podpowiedź o wyborze $c$ prawym
+        przyciskiem. \textbf{Multibrot:} suwak potęgi 2--8.
+        \textbf{Newton:} suwak potęgi $n$ wielomianu $z^n - 1$ (3--8).
+  \item \textbf{IFS:} lista \textit{Fractal} z wbudowanymi fraktalami
+        (trójkąt Sierpińskiego, paproć Barnsleya, smok Heighwaya, drzewo;
+        ,,Custom'' po edycji lub wczytaniu pliku), suwak liczby punktów
+        (do 2~mln), przycisk \textit{New seed} (inny ciąg losowy),
+        \textit{Add transform} i rozwijane węzły \textit{Transform N}
+        z polami $a, b, e, c, d, f$, wagą $p$ oraz przyciskami \textit{Remove},
+        \textit{Move up}, \textit{Move down}.
+  \item \textbf{L-system:} lista \textit{Curve} z wbudowanymi krzywymi, pola
+        \textit{Axiom} i \textit{Rules} (jedna reguła \kod{X=\ldots} w wierszu)
+        z przyciskiem \textit{Apply} i komunikatem o błędzie wskazującym wiersz
+        reguły, suwaki \textit{Iterations} (0--15) i \textit{Angle}
+        ($-180^\circ$--$180^\circ$), informacja o zadziałaniu limitu długości.
+  \item \textbf{IFS animation:} przycisk \textit{Load scenario\ldots}; dla
+        każdego fraktala ciągu jego nazwa, lista \textit{Built-in\ldots},
+        przycisk \textit{File\ldots} i (gdy fraktali jest więcej niż dwa)
+        \textit{Remove}; między fraktalami pole \textit{Transition frames};
+        przycisk \textit{Add fractal}; rozmiar klatki, liczba punktów na
+        klatkę, format, przycisk \textit{Generate frames\ldots}, pasek postępu
+        z numerem klatki i przycisk \textit{Stop}.
+\end{itemize}
+
+\textbf{Okna dialogowe.} Okna wyboru plików i katalogów (ImGuiFileDialog)
+filtrują pliki po rozszerzeniu i pytają o zgodę przed nadpisaniem pliku.
+Okno \textit{Save image} pozwala wybrać powiększenie (1--8 razy) i wygładzanie
+(1--4, czyli od $1 \times 1$ do $4 \times 4$ próbek), pokazuje rozmiar
+wynikowy i blokuje zapis, gdy tymczasowy obraz przekroczyłby 400~mln pikseli.
+Błędy (np.\ w pliku) pokazuje modalne okno \textit{Error}.
+
+\textbf{Zasady.} Elementy, których nie można w danej chwili użyć, są
+wyszarzone -- np.\ ustawienia animacji w trakcie generowania czy usunięcie
+jedynego przekształcenia z dodatnią wagą. W trakcie animacji przybliżania
+nawigacja myszą jest wyłączona, a obszar fraktala pokazuje generowane klatki.
+
+\subsection{Wyodrębnienie i zdefiniowanie zadań}
+
+Program podzieliliśmy na pięć modułów. Każdy jest osobnym celem CMake
+z własnym katalogiem, więc członkowie zespołu mogli pracować równolegle,
+a moduły obliczeniowe dają się testować bez okna.
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.0cm and 0.9cm]
+  \node[modul, fill=blue!8] (app) {\textbf{app}\\\kod{fractal-explorer}\\okno, pętla, menu, panel};
+  \node[modul, fill=orange!10, below left=1.2cm and 1.6cm of app] (complex) {\textbf{complex}\\\kod{fe\_complex}\\fraktale zespolone};
+  \node[modul, fill=green!10, below=1.2cm of app] (ifs) {\textbf{ifs}\\\kod{fe\_ifs}\\IFS i animacja};
+  \node[modul, fill=violet!10, below right=1.2cm and 1.6cm of app] (lsys) {\textbf{lsystem}\\\kod{fe\_lsystem}\\L-systemy};
+  \node[modul, fill=gray!12, below=1.2cm of ifs, minimum width=10cm] (core) {\textbf{core} \ \kod{fe\_core}:\ \kod{Image}, \kod{Color}, \kod{FractalRenderer}, \kod{LineReader}, \kod{ParseError}, \kod{saveImage}};
+  \node[modul, fill=gray!5, right=0.8cm of app] (tests) {\textbf{tests}\\testy bez okna (CTest)\\modułów core, complex,\\ifs i lsystem};
+  \draw[strzalka] (app) -- (complex);
+  \draw[strzalka] (app) -- (ifs);
+  \draw[strzalka] (app) -- (lsys);
+  \draw[strzalka] (complex) -- (core.north -| complex);
+  \draw[strzalka] (ifs) -- (core);
+  \draw[strzalka] (lsys) -- (core.north -| lsys);
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}
+  \item \textbf{Rdzeń aplikacji (\kod{app}):} okno SFML, pętla zdarzeń,
+        przekazywanie myszy i klawiatury do aktywnego trybu, menu, panel,
+        pasek stanu, okna dialogowe, zapis obrazu (także w wysokiej
+        rozdzielczości), integracja modułów.
+  \item \textbf{Fraktale zespolone (\kod{complex}):} odwzorowanie piksel --
+        płaszczyzna, przybliżanie i przesuwanie, iteracje pięciu fraktali,
+        płynne kolorowanie, palety i ich edytor, wielowątkowe liczenie obrazu,
+        animacja przybliżania.
+  \item \textbf{IFS i animacja (\kod{ifs}):} parser plików \kod{.ifs}, gra
+        w chaos, kolorowanie, dopasowanie do okna, nawigacja, edytor
+        współczynników, wbudowane fraktale, animacja przejścia, plik scenariusza.
+  \item \textbf{L-systemy (\kod{lsystem}):} parser plików \kod{.lsys},
+        przepisywanie napisów, grafika żółwia, dopasowanie do okna, edytor
+        definicji.
+  \item \textbf{Część wspólna (\kod{core}):} bufor pikseli i rysowanie
+        odcinków, zmniejszanie z uśrednianiem i skalowanie podglądu, czytnik
+        plików tekstowych, wyjątek błędu pliku, zapis PNG/BMP, interfejs
+        \kod{FractalRenderer}.
+\end{enumerate}
+
+Moduły obliczeniowe nie znają się nawzajem ani aplikacji -- zależą tylko od
+\kod{core}. Wyjątkiem jest powiązanie zbioru Mandelbrota ze zbiorem Julii
+(wybór $c$ kliknięciem), które realizuje aplikacja przez funkcję zwrotną.
+
+\subsection{Decyzja o wyborze narzędzi programistycznych}
+
+\begin{itemize}
+  \item \textbf{Visual Studio 2026 i C++17} -- znamy je z zajęć. Biblioteka
+        standardowa daje \kod{<random>} (\kod{std::mt19937},
+        \kod{std::discrete\_distribution}) do gry w chaos,
+        \kod{<filesystem>} do tworzenia katalogów z klatkami,
+        \kod{<charconv>} do szybkiego i niezależnego od ustawień regionalnych
+        parsowania liczb oraz \kod{std::thread} i \kod{std::atomic} do
+        obliczeń wielowątkowych.
+  \item \textbf{CMake} -- jeden opis budowania dla Visual Studio i Linuksa.
+        Biblioteki są submodułami git w ustalonych wersjach (SFML 3.1.0,
+        Dear ImGui 1.91.9b, ImGui-SFML 3.0, ImGuiFileDialog 0.6.8), więc
+        każdy w zespole buduje dokładnie ten sam kod.
+  \item \textbf{SFML 3.1} -- poznana na wykładzie, prosta obsługa okna
+        i zdarzeń. Gotowy bufor pikseli przekazujemy do \kod{sf::Texture}
+        jednym wywołaniem, a \kod{sf::Image} zapisuje pliki PNG i BMP.
+  \item \textbf{Dear ImGui, ImGui-SFML, ImGuiFileDialog} -- omawiane na
+        wykładzie. Interfejs w trybie natychmiastowym pozwala każdemu trybowi
+        rysować własne widżety w jednej funkcji, bez klas okien i obsługi
+        zdarzeń.
+  \item \textbf{clang-format i clang-tidy} -- wspólny styl kodu i analiza
+        statyczna (reguły w plikach \kod{.clang-format} i \kod{.clang-tidy}).
+  \item \textbf{Doxygen} -- dokumentacja interfejsów generowana z komentarzy
+        w plikach nagłówkowych.
+  \item \textbf{Git i GitHub} -- każdy pracuje na własnej gałęzi i scala ją
+        do \kod{main} przez pull request; \LaTeX\ do dokumentacji, 7-Zip do
+        archiwum.
+\end{itemize}
+
+% ---------------------------------------------------------------
+\section{Podział pracy i analiza czasowa}
+
+Na początku wspólnie ustaliliśmy część wspólną (\kod{Image},
+\kod{LineReader}, \kod{ParseError}, \kod{FractalRenderer}) i szkielet
+aplikacji. Od tej chwili każdy pracował w swoim module na osobnej gałęzi
+i widział wynik w programie. Poniższy harmonogram odtworzyliśmy z historii
+repozytorium.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}
+  >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X@{}}
+  \toprule
+  Okres & Jakub Piela & Marcel Gładysz & Patryk Pilch \\
+  \midrule
+  \textbf{02--14.11}\newline szkielet &
+    zarys projektu, podział pracy, część wspólna, konfiguracja clang-format
+    i clang-tidy &
+    biblioteki jako submoduły git, skrypt CMake, pierwszy program z oknem & -- \\
+  \textbf{15--28.11}\newline rdzeń &
+    zbiory Mandelbrota i Julii, płynne kolorowanie, palety, Doxygen,
+    porządki w kodzie (formatowanie, poprawki clang-tidy) &
+    wczytywanie i zapis \kod{.ifs}, gra w chaos z kolorowaniem
+    i dopasowaniem do okna &
+    struktura \kod{LSystem}, parser \kod{.lsys} z testami, przepisywanie
+    z limitem długości, żółw z dopasowaniem do obrazu \\
+  \textbf{29.11--12.12}\newline komplet podstaw &
+    przegląd i scalanie zmian zespołu &
+    przybliżanie i przesuwanie IFS, edytor współczynników, przykłady
+    \kod{.ifs}, animacja przejścia i plik scenariusza &
+    wbudowane krzywe, zapis \kod{.lsys}, kierunek początkowy, edycja
+    aksjomatu i reguł; Burning Ship, Multibrot \\
+  \textbf{12.12--}\newline poszerzenia &
+    wbudowane fraktale IFS, fraktal Newtona, edytor palet,
+    wielowątkowość, animacja przybliżania, zapis w wysokiej rozdzielczości,
+    testy, dokumentacja &
+    przegląd zmian w module IFS, testy całościowe animacji &
+    przegląd zmian w module L-systemów, testy całościowe \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+W stosunku do zarysu projektu zmienił się podział poszerzeń: fraktal
+Newtona i edytor palet zrobił Jakub (moduł \kod{complex}), a Patryk
+wykonał Burning Ship i Multibrot. Fraktali IFS 3D nie realizowaliśmy.
+
+% ---------------------------------------------------------------
+\section{Opracowanie i opis niezbędnych algorytmów}
+
+\subsection{Odwzorowanie piksel -- płaszczyzna zespolona}
+
+Widok opisują środek $(c_x, c_y)$ i skala $s$ (rozmiar piksela). Piksel
+$(p_x, p_y)$ obrazu $W \times H$ odpowiada liczbie zespolonej $x + iy$:
+\[
+  x = c_x + \Bigl(p_x - \frac{W}{2}\Bigr) s, \qquad
+  y = c_y - \Bigl(p_y - \frac{H}{2}\Bigr) s .
+\]
+Minus wynika z tego, że oś $y$ pikseli rośnie w dół, a oś urojona w górę.
+
+\textbf{Przybliżanie w punkt pod kursorem.} Przy przybliżeniu o czynnik $k$
+nowa skala to $s' = s / k$. Punkt $\mathbf{q}$ pod kursorem ma zostać pod
+tym samym pikselem, więc każdy punkt $\mathbf{m}$ przesuwa się w jego
+stronę: $\mathbf{m}' = \mathbf{q} + (\mathbf{m} - \mathbf{q})\, s'/s$.
+Stosując to do środka widoku, otrzymujemy nowy środek. Jeden ząbek kółka
+myszy to $k = 1{,}25$. Skalę ograniczamy do przedziału
+$[10^{-14},\ 0{,}1]$.
+
+\textbf{Przesuwanie.} Przeciągnięcie o $(\Delta x, \Delta y)$ pikseli
+zmienia środek o $(-\Delta x\, s,\ +\Delta y\, s)$, więc punkt pod kursorem
+podąża za kursorem.
+
+\textbf{Widok startowy.} Każdy fraktal podaje środek i obszar
+$S_x \times S_y$, który musi być widoczny. Skalę dobieramy jako
+$s = \max(S_x / W,\ S_y / H)$, więc cały obszar mieści się w oknie
+o dowolnych proporcjach, a piksele pozostają kwadratowe.
+
+\subsection{Zbiory Mandelbrota, Julii, Burning Ship i Multibrot}
+
+Dla każdego piksela powtarzamy przekształcenie aż do ucieczki ciągu albo
+wyczerpania limitu iteracji $N$:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  Fraktal & Iteracja & $z_0$ i $c$ \\
+  \midrule
+  Mandelbrot & $z_{n+1} = z_n^2 + c$ & $z_0 = 0$, $c$ = piksel \\
+  Julia & $z_{n+1} = z_n^2 + c$ & $z_0$ = piksel, $c$ stałe \\
+  Burning Ship & $z_{n+1} = (|\mathrm{Re}\, z_n| + i\,|\mathrm{Im}\, z_n|)^2 + c$ & $z_0 = 0$, $c$ = piksel \\
+  Multibrot & $z_{n+1} = z_n^d + c$, $d = 2..8$ & $z_0 = 0$, $c$ = piksel \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+Liczby zespolone przechowujemy jako dwie liczby \kod{double}. Kwadrat
+liczymy wprost ze wzoru $(x + iy)^2 = (x^2 - y^2) + 2xyi$, a potęgę $d$
+w Multibrocie przez $d - 1$ mnożeń. Ciąg ucieka, gdy $|z|^2$ przekroczy
+promień ucieczki $R^2$; porównujemy kwadrat modułu, więc nie liczymy
+pierwiastka. Matematycznie wystarcza $R = 2$, ale do rysowania przyjmujemy
+$R = 256$: kosztuje to 2--3 dodatkowe kroki, a znacznie wygładza kolory.
+W Burning Ship oś urojoną odbijamy, aby ,,statek'' nie był odwrócony.
+
+\textbf{Skrót dla zbioru Mandelbrota.} Punkty wewnątrz głównej kardioidy
+i koła okresu 2 nigdy nie uciekają, więc pomijamy dla nich wszystkie $N$
+iteracji. Punkt $c = x + iy$ leży w kardioidzie, gdy dla
+$q = (x - \tfrac14)^2 + y^2$ zachodzi $q\,(q + x - \tfrac14) \le \tfrac14 y^2$,
+a w kole, gdy $(x + 1)^2 + y^2 \le \tfrac{1}{16}$. Przyspiesza to widok
+startowy kilkukrotnie.
+
+\subsection{Płynne kolorowanie}
+
+Kolorowanie całkowitą liczbą kroków $n$ daje wyraźne pasy. Używamy wartości
+ułamkowej
+\[
+  \nu = n + 1 - \log_d \bigl(\ln |z_n|\bigr),
+\]
+gdzie $d$ to potęga iteracji (2 dla Mandelbrota i Julii, $d$ dla
+Multibrotu). Dla punktu, który ucieka, $|z|$ w każdym kroku jest w przybliżeniu
+podnoszony do potęgi $d$, więc $\ln|z|$ mnoży się przez $d$, a
+$\log_d(\ln|z|)$ rośnie o 1 na krok. Odjęcie tego składnika znosi skok $n$
+o 1 między sąsiednimi pasami. Przy złej podstawie logarytmu (np.\ $\log_2$
+dla $d = 3$) skoki się nie znoszą i pojawiają się pierścienie.
+
+Kolor to próbka palety w punkcie $t = \nu \cdot \rho / 32$, gdzie $\rho$ to
+gęstość kolorów z panelu; przy $\rho = 1$ paleta powtarza się co 32
+iteracje. Punkty, które nie uciekły, są czarne.
+
+\textbf{Paleta} to cykliczny gradient: między sąsiednimi punktami
+kontrolnymi $(t_j, C_j)$, $(t_{j+1}, C_{j+1})$ kolor interpolujemy liniowo,
+\[
+  C(t) = C_j + (C_{j+1} - C_j)\,\frac{t - t_j}{t_{j+1} - t_j},
+\]
+a liczymy tylko część ułamkową $t$. Za ostatnim punktem gradient wraca do
+pierwszego, dzięki czemu przy powtarzaniu palety nie powstaje szew.
+Program ma cztery palety wbudowane (Classic, Fire, Ocean, Grayscale);
+w edytorze nowy punkt wstawiamy w środku najszerszej (cyklicznie) przerwy,
+z kolorem, który gradient ma już w tym miejscu, więc obraz się nie zmienia.
+
+\subsection{Fraktal Newtona}
+
+Dla wielomianu $p(z) = z^n - 1$ ($n = 3..8$) każdy piksel $z_0$ iterujemy
+metodą Newtona:
+\[
+  z_{k+1} = z_k - \frac{p(z_k)}{p'(z_k)} = z_k - \frac{z_k^n - 1}{n\, z_k^{n-1}} .
+\]
+Iloraz liczb zespolonych liczymy jako
+$\frac{a}{b} = \frac{a \bar{b}}{|b|^2}$. Iterację kończymy, gdy krok
+$|z_{k+1} - z_k|^2 < 10^{-12}$; jeśli $z_k^{n-1} = 0$, metoda jest
+nieokreślona i piksel jest czarny. Pierwiastki $p$ to
+$e^{2\pi i j / n}$, więc numer pierwiastka wynika z kąta punktu końcowego:
+$j = \mathrm{round}\bigl(n \arg z / 2\pi\bigr) \bmod n$.
+Odcień to próbka palety w punkcie $j/n$, a jasność maleje z liczbą kroków:
+$\max\bigl(0{,}15,\ 1 - 0{,}08\,\rho\,(k - 1)\bigr)$. Granice obszarów
+przyciągania pierwiastków są fraktalne.
+
+\subsection{Obliczenia wielowątkowe}
+
+Kolor piksela zależy tylko od jego współrzędnych i parametrów, które
+w czasie liczenia obrazu się nie zmieniają. Wątki nie dzielą więc żadnych
+danych poza licznikiem wierszy \kod{std::atomic<int>}: każdy wątek pobiera
+kolejny wolny wiersz (\kod{fetch\_add}), liczy go i zapisuje tylko do niego.
+Nie potrzeba blokad, a obraz jest identyczny jak przy jednym wątku.
+
+Zrezygnowaliśmy z podziału na stałe pasy (jeden na wątek), bo czas liczenia
+wierszy jest bardzo nierówny: wiersz przecinający zbiór kosztuje do
+$N$ iteracji na piksel, a wiersz daleko od niego kilka. Przy stałych
+pasach wątki z ,,łatwymi'' pasami czekałyby bezczynnie. Liczba wątków to
+\kod{std::thread::hardware\_concurrency()}; gdy systemowi zabraknie zasobów
+na kolejny wątek, pozostałe wątki dokańczają obraz.
+
+\subsection{Animacja przybliżania}
+
+Klatkę $t \in [0, 1]$ animacji od widoku $A$ (startowego) do widoku $B$
+(bieżącego) wyznaczamy tak, aby:
+\begin{itemize}
+  \item \textbf{tempo było stałe} -- skala zmienia się geometrycznie,
+        $s(t) = s_A\, (s_B / s_A)^t$, więc każda klatka przybliża o ten sam
+        czynnik (przy liniowej zmianie skali animacja zwalniałaby na końcu),
+  \item \textbf{był to zoom w jeden punkt}, a nie jednoczesne przybliżanie
+        i przesuwanie. Punkt $P$ zostaje pod tym samym pikselem, gdy jego
+        przesunięcie względem środka liczone w pikselach,
+        $u = (P - c(t)) / s(t)$, jest stałe, czyli $c(t) = P - u\, s(t)$.
+        Wyznaczając $P$ i $u$ z warunków $c(0) = c_A$, $c(1) = c_B$,
+        otrzymujemy
+        \[
+          c(t) = c_B + (c_A - c_B)\,\frac{s(t) - s_B}{s_A - s_B} .
+        \]
+\end{itemize}
+Gdy $s_A = s_B$, środek interpolujemy liniowo. Widoki $A$ i $B$ dopasowujemy
+do rozmiaru klatek, który może być inny niż rozmiar okna.
+
+\subsection{Fraktale IFS -- gra w chaos}
+
+Zaczynamy od punktu $(0, 0)$. W każdym kroku losujemy przekształcenie $w_i$
+z prawdopodobieństwem proporcjonalnym do wagi $p_i$
+(\kod{std::discrete\_distribution} na wagach podzielonych przez największą),
+stosujemy je do punktu i zaznaczamy wynik. Pierwsze 20 punktów pomijamy,
+bo nie leżą jeszcze na atraktorze. Generator \kod{std::mt19937} ma stałe
+ziarno, więc ten sam fraktal rysuje się zawsze tak samo; przycisk
+\textit{New seed} je zmienia.
+
+\textbf{Dopasowanie do okna.} Najpierw wykonujemy 5000 kroków i wyznaczamy
+prostokąt otaczający atraktor. Skalę dobieramy z zachowaniem proporcji tak,
+aby prostokąt zajmował 90\% obszaru, i centrujemy obraz. Dopiero potem
+rysujemy zadaną liczbę punktów. Przybliżenie i przesunięcie użytkownika są
+zapamiętane względem tego dopasowania, więc działają także po zmianie
+rozmiaru okna.
+
+\textbf{Kolorowanie.} Każde przekształcenie ma własny kolor (sześć kolorów
+powtarzanych cyklicznie), a punkt przyjmuje kolor przekształcenia, które go
+wyznaczyło. Na rysunku~\ref{fig:galeria} widać, że każdy z trzech
+mniejszych trójkątów Sierpińskiego jest obrazem jednego przekształcenia.
+
+\textbf{Zabezpieczenia.} Gdy przekształcenia nie są zwężające, punkty
+uciekają do nieskończoności. Każdy punkt sprawdzamy funkcją
+\kod{std::isfinite} i w takim wypadku przerywamy rysowanie zamiast
+zapisywać śmieci.
+
+\subsection{Animacja przejścia między fraktalami IFS}
+
+Niewielka zmiana współczynników daje niewielką zmianę obrazu. Klatkę
+$k = 0, 1, \ldots, K-1$ przejścia od fraktala $A$ do $B$ tworzymy, zmieniając
+liniowo każdy współczynnik (także wagę):
+\[
+  w_i^{(k)} = (1 - t)\, w_i^{A} + t\, w_i^{B},
+  \qquad t = \frac{k}{K-1} .
+\]
+Pierwsza klatka to dokładnie fraktal $A$, a ostatnia -- fraktal $B$. Przy
+ciągu kilku fraktali przejścia wykonujemy kolejno.
+
+\begin{itemize}
+  \item \textbf{Różna liczba przekształceń.} Zbiór z mniejszą liczbą
+        przekształceń uzupełniamy kopiami jego najbardziej prawdopodobnego
+        przekształcenia, dzieląc jego wagę na pół między oryginał i kopię.
+        Dwa identyczne przekształcenia o połówkowych wagach dają ten sam
+        atraktor, więc pierwsza klatka się nie zmienia.
+  \item \textbf{Poprawność klatek pośrednich.} Jeśli przekształcenia $A$ i $B$
+        są zwężające, to ich kombinacja wypukła też jest zwężająca:
+        $\lVert (1-t)M_A + t M_B \rVert \le (1-t)\lVert M_A \rVert
+        + t\lVert M_B \rVert < 1$. Każda klatka jest więc poprawnym fraktalem.
+  \item \textbf{Stabilny kadr.} Gdyby każdą klatkę dopasowywać do okna
+        osobno, obraz ,,pływałby''. Prostokąt otaczający klatki wygładzamy:
+        $R_k = 0{,}75\, R_{k-1} + 0{,}25\, R'_k$, gdzie $R'_k$ to prostokąt
+        bieżącej klatki, ale powiększamy go od razu, gdy kształt wychodzi
+        poza kadr. Fraktal nigdy nie jest więc ucięty, a kadr zmniejsza się
+        płynnie.
+\end{itemize}
+
+\subsection{L-systemy i grafika żółwia}
+
+\textbf{Przepisywanie.} W każdej iteracji wszystkie symbole napisu
+zastępujemy jednocześnie według reguł; symbole bez reguły przepisujemy bez
+zmian. Długość napisu rośnie wykładniczo (krzywa Kocha: $5^n$ symboli
+\kod{F}), więc przed każdą iteracją liczymy długość wyniku i nie
+wykonujemy iteracji, która przekroczyłaby 5~mln symboli. Panel informuje
+wtedy, ile iteracji faktycznie pokazano. Dzięki policzeniu długości
+z góry pamięć na nowy napis rezerwujemy jednym wywołaniem.
+
+\begin{center}
+\begin{tabular}{@{}cl@{}}
+  \toprule
+  Symbol & Polecenie dla żółwia \\
+  \midrule
+  \kod{F} & idź naprzód o krok i rysuj odcinek \\
+  \kod{f} & idź naprzód o krok bez rysowania \\
+  \kod{+}, \kod{-} & obróć się w lewo lub w prawo o zadany kąt \\
+  \kod{[} & zapamiętaj pozycję i kierunek (odłóż na stos) \\
+  \kod{]} & wróć do ostatnio zapamiętanego stanu (zdejmij ze stosu) \\
+  inne & bez działania (symbole pomocnicze, np.\ \kod{X}, \kod{Y}) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Dwa przejścia.} Żółw przechodzi napis dwa razy tą samą funkcją
+\kod{walk()}, która dla każdego odcinka wywołuje podaną funkcję. Za pierwszym
+razem tylko powiększa prostokąt otaczający. Z niego wynika skala (rysunek
+z marginesem 5\% z każdej strony, z zachowaniem proporcji) i przesunięcie
+środka rysunku na środek obrazu. Za drugim razem rysuje odcinki algorytmem
+Bresenhama bezpośrednio w buforze pikseli. Niesparowany znak \kod{]} jest
+ignorowany.
+
+\textbf{Algorytm Bresenhama} wyznacza piksele odcinka bez mnożeń i dzieleń:
+idzie od jednego końca do drugiego, a zmienna błędu
+$e = \Delta x - |\Delta y|$ decyduje, czy w danym kroku zwiększyć $x$,
+$y$, czy obie współrzędne.
+
+\subsection{Zapis w wysokiej rozdzielczości z wygładzaniem}
+
+Obraz o rozmiarze wynikowym $W \times H$ z wygładzaniem $k$ liczymy
+w rozmiarze $kW \times kH$, a następnie każdy blok $k \times k$ pikseli
+zastępujemy średnią jego kolorów (filtr pudełkowy, z zaokrągleniem do
+najbliższej liczby całkowitej). Krawędzie fraktala dostają w ten sposób
+kolory pośrednie zamiast schodków.
+
+Większy obraz musi przedstawiać ten sam fragment fraktala co okno. Każdy
+tryb realizuje to po swojemu (metoda \kod{renderExport}):
+\begin{itemize}
+  \item fraktale zespolone zachowują środek widoku i dobierają skalę tak,
+        aby widoczny obszar okna się zmieścił:
+        $s' = \max(s\,W_0/W',\ s\,H_0/H')$,
+  \item IFS zwiększa liczbę punktów proporcjonalnie do liczby pikseli (do
+        50~mln), aby po uśrednieniu fraktal nie był blady,
+  \item L-system rysuje linie o grubości $k$ pikseli, aby po zmniejszeniu
+        miały tę samą grubość co na ekranie.
+\end{itemize}
+
+% ---------------------------------------------------------------
+\section{Kodowanie}
+\label{sec:kodowanie}
+
+\subsection{Struktura programu}
+
+Kod źródłowy (ok.\ 4200 wierszy C++ w \kod{src/} i 1000 w testach) jest
+podzielony na katalogi odpowiadające modułom:
+
+\begin{Verbatim}
+src/core/      Color, Image, FractalRenderer, LineReader, ParseError, ImageIO
+src/app/       main.cpp, App (okno, pętla, interfejs)
+src/complex/   ComplexView, Escape.hpp, Palette, ComplexRenderer, ZoomAnimation,
+               Mandelbrot-, Julia-, BurningShip-, Multibrot-, NewtonRenderer
+src/ifs/       Point, AffineTransform, IfsRenderer, IfsAnimation
+src/lsystem/   LSystem, Turtle, LSystemRenderer
+tests/         core_tests, complex_tests, ifs_tests, lsystem_tests
+data/          przykladowe pliki .ifs, .lsys, .anim, .pal
+\end{Verbatim}
+
+\textbf{Zasady}, których przestrzegał cały zespół (zapisane w
+\kod{README.md}):
+\begin{enumerate}
+  \item Aplikacja zna tylko interfejs \kod{FractalRenderer}; tryb dodaje się,
+        tworząc klasę pochodną i jeden wiersz w konstruktorze \kod{App}.
+  \item \kod{render()} tylko liczy i rysuje do \kod{Image} -- nie wywołuje
+        ImGui ani SFML. Dzięki temu moduły obliczeniowe testujemy bez okna.
+  \item \kod{drawControls()} tylko rysuje widżety i zmienia parametry.
+  \item Błędy plików zgłaszamy wyjątkiem \kod{ParseError} z numerem wiersza;
+        pliki czytamy przez \kod{LineReader}.
+\end{enumerate}
+
+\subsection{Diagram klas}
+
+\begin{center}
+\begin{tikzpicture}[
+    klasa/.style={draw, align=center, font=\footnotesize, inner sep=3pt, fill=white, minimum height=6mm},
+    abstr/.style={klasa, fill=gray!12, font=\footnotesize\itshape},
+    dziedz/.style={-{Triangle[open, length=2.5mm, width=2.5mm]}, thick},
+    zawiera/.style={{Diamond[length=2.6mm, width=2mm]}-, thick}]
+  \node[klasa] (app) at (8,0) {App};
+  \node[abstr] (fr) at (8,-1.6) {FractalRenderer};
+  \node[abstr] (cr) at (4.2,-3.4) {ComplexRenderer};
+  \node[klasa] (ifs) at (9.0,-3.4) {IfsRenderer};
+  \node[klasa] (anim) at (11.7,-3.4) {IfsAnimation};
+  \node[klasa] (ls) at (14.6,-3.4) {LSystemRenderer};
+  \node[klasa] (za) at (0.9,-2.4) {ZoomAnimation};
+  \node[klasa] (pal) at (0.9,-3.4) {Palette};
+  \node[klasa] (cv) at (0.9,-4.4) {ComplexView};
+  \node[klasa] (m) at (0.6,-5.8) {Mandelbrot};
+  \node[klasa] (j) at (2.3,-5.8) {Julia};
+  \node[klasa] (bs) at (4.1,-5.8) {BurningShip};
+  \node[klasa] (mb) at (6.0,-5.8) {Multibrot};
+  \node[klasa] (nw) at (7.6,-5.8) {Newton};
+  \node[klasa] (at) at (10.3,-5.8) {AffineTransform};
+  \node[klasa] (lsy) at (14.6,-5.0) {LSystem};
+  \node[klasa] (tu) at (14.6,-6.2) {Turtle};
+  \draw[zawiera] (app) -- node[right, font=\footnotesize] {tryby (\kod{std::unique\_ptr})} (fr);
+  \draw[dziedz] (cr.north) -- (fr.south);
+  \draw[dziedz] (ifs.north) -- (fr.south);
+  \draw[dziedz] (anim.north) -- (fr.south);
+  \draw[dziedz] (ls.north) -- (fr.south);
+  \foreach \c in {m, j, bs, mb, nw} \draw[dziedz] (\c.north) -- (cr.south);
+  \draw[zawiera] (cr.west) -- (za.east);
+  \draw[zawiera] (cr.west) -- (pal.east);
+  \draw[zawiera] (cr.west) -- (cv.east);
+  \draw[zawiera] (ifs.south) -- (at.north);
+  \draw[zawiera] (anim.south) -- (at.north);
+  \draw[zawiera] (anim.west) -- (ifs.east);
+  \draw[zawiera] (ls.south) -- (lsy.north);
+  \draw[->, dashed, thick] (ls.east) -- ++(0.35,0) |- (tu.east);
+\end{tikzpicture}
+\end{center}
+
+Strzałka z trójkątem oznacza dziedziczenie, romb -- zawieranie (składową),
+linia przerywana -- użycie. \kod{IfsAnimation} zawiera własny
+\kod{IfsRenderer}, którym rysuje klatki.
+
+\subsection{Pętla główna i przepływ danych}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.45cm]
+  \node[blok, fill=gray!10] (start) {start: \kod{App()} -- okno, ImGui, czcionka, tryby};
+  \node[decyzja, below=of start] (open) {okno\\otwarte?};
+  \node[blok, below=of open] (ev) {\kod{processEvents()}: mysz i klawiatura $\to$\\\kod{onZoom}/\kod{onDrag}/\kod{onClick} aktywnego trybu};
+  \node[blok, below=of ev] (ui) {\kod{drawUi()}: menu, panel (\kod{drawControls()}),\\pasek stanu, okna dialogowe};
+  \node[blok, below=of ui] (tick) {\kod{tick()} -- jedna klatka animacji, jeśli trwa};
+  \node[decyzja, below=of tick] (dirty) {zmiana?\\(\kod{dirty\_})};
+  \node[blok, below=of dirty] (render) {\kod{render(image\_)} + pomiar czasu\\$\to$ \kod{texture\_.update()}};
+  \node[blok, below=of render] (draw) {rysowanie tekstury i ImGui, \kod{display()}};
+  \node[blok, fill=gray!10, right=2.6cm of open] (stop) {koniec};
+  \draw[strzalka] (start) -- (open);
+  \draw[strzalka] (open) -- node[right] {tak} (ev);
+  \draw[strzalka] (open) -- node[above] {nie} (stop);
+  \draw[strzalka] (ev) -- (ui);
+  \draw[strzalka] (ui) -- (tick);
+  \draw[strzalka] (tick) -- (dirty);
+  \draw[strzalka] (dirty) -- node[right] {tak} (render);
+  \draw[strzalka] (render) -- (draw);
+  \draw[strzalka] (dirty.east) -- ++(1.8,0) node[above, pos=0.5] {nie} |- (draw.east);
+  \draw[strzalka] (draw.west) -- ++(-1.2,0) |- (open.west);
+\end{tikzpicture}
+\end{center}
+
+Każda metoda trybu zwracająca \kod{bool} (\kod{drawControls}, \kod{tick},
+\kod{onZoom}, \kod{onDrag}, \kod{onClick}) zwraca \kod{true}, gdy obraz
+trzeba przeliczyć; aplikacja ustawia wtedy flagę \kod{dirty\_}. Obraz jest
+więc liczony tylko po zmianie, a nie w każdej klatce (pętla działa
+z~częstotliwością 60~Hz). Przepływ danych jest jednokierunkowy:
+parametry trybu $\to$ \kod{render()} $\to$ bufor \kod{Image} $\to$
+\kod{sf::Texture} $\to$ ekran albo $\to$ \kod{saveImage()} $\to$ plik.
+
+\subsection{Opis klas, funkcji i zmiennych}
+
+Poniżej opisujemy najważniejsze klasy. Pełny opis wszystkich publicznych
+metod generuje Doxygen z komentarzy w plikach nagłówkowych
+(\kod{doxygen} w katalogu głównym, wynik w \kod{build-docs/html}).
+
+\subsubsection*{\kod{FractalRenderer} (\kod{core/FractalRenderer.hpp}) -- interfejs trybu}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} X@{}}
+  \toprule
+  Metoda & Opis \\
+  \midrule
+  \kod{name()} & nazwa trybu na liście \textit{Mode} \\
+  \kod{render(Image\&)} & liczy pełny obraz o rozmiarze obszaru fraktala \\
+  \kod{renderExport(Image\&, int k)} & obraz do zapisu w dowolnym rozmiarze
+       (ten sam fragment fraktala), $k$ -- współczynnik wygładzania;
+       domyślnie wywołuje \kod{render()} \\
+  \kod{drawControls()} & widżety trybu w panelu; \kod{true} po zmianie
+       parametrów \\
+  \kod{tick()} & wywoływana raz na obieg pętli; praca rozłożona na wiele
+       klatek (animacje) \\
+  \kod{onZoom(k, px, py)} & przybliżenie o czynnik $k$ w punkt pod kursorem \\
+  \kod{onDrag(dx, dy)} & przeciągnięcie widoku o $(dx, dy)$ pikseli \\
+  \kod{onClick(button, px, py)} & kliknięcie bez przeciągania \\
+  \kod{resetView()} & powrót do widoku startowego \\
+  \kod{statusText(px, py)} & tekst paska stanu dla piksela pod kursorem \\
+  \kod{fileFilter()} & rozszerzenie plików definicji lub \kod{nullptr} \\
+  \kod{loadDefinition}, \kod{saveDefinition} & wczytanie i zapis pliku;
+       błędy: \kod{ParseError}, \kod{std::runtime\_error} \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Kopiowanie i przenoszenie są chronione (\kod{protected}), aby nie można było
+skopiować obiektu przez referencję do klasy bazowej (,,slicing'').
+
+\subsubsection*{\kod{App} (\kod{app/App.hpp}) -- okno i pętla główna}
+
+Zmienne: \kod{window\_} (\kod{sf::RenderWindow}), \kod{renderers\_} -- tryby
+w kolejności listy \textit{Mode}, \kod{mode\_} -- indeks aktywnego trybu,
+\kod{image\_} i \kod{texture\_} -- bufor pikseli i tekstura o rozmiarze
+obszaru fraktala, \kod{dirty\_} -- obraz do przeliczenia,
+\kod{lastRenderMs\_} -- czas ostatniego \kod{render()}, \kod{areaTop\_},
+\kod{areaWidth\_}, \kod{areaHeight\_} -- położenie obszaru fraktala
+(liczone co klatkę z rozmiaru okna i wysokości menu), \kod{dragging\_},
+\kod{dragDistance\_}, \kod{lastMouse\_} -- stan przeciągania,
+\kod{errorMessage\_} -- treść okna błędu, \kod{exportScale\_},
+\kod{exportSupersample\_} -- ustawienia zapisu obrazu.
+
+Metody: \kod{run()} -- pętla główna; \kod{processEvents()} i \kod{onMouse*},
+\kod{onKeyPressed} -- obsługa zdarzeń (lewy przycisk to przeciąganie, a gdy
+mysz przesunęła się o mniej niż 3 piksele -- kliknięcie zgłaszane po
+puszczeniu przycisku; zdarzenia nad panelem ImGui są ignorowane);
+\kod{updateImage()} -- zmiana rozmiaru bufora i tekstury po zmianie okna
+oraz \kod{render()}, gdy \kod{dirty\_}; \kod{drawMenuBar()},
+\kod{drawPanel()}, \kod{drawStatusBar()}, \kod{drawFileDialogs()},
+\kod{drawErrorPopup()}, \kod{drawSaveImagePopup()} -- części interfejsu;
+\kod{saveImageTo(path)} -- zapis bieżącego obrazu albo obrazu liczonego przez
+\kod{renderExport()} i zmniejszonego funkcją \kod{downsample()}; brak pamięci
+(\kod{std::bad\_alloc}) kończy się komunikatem, a nie awarią.
+
+Konstruktor tworzy tryby i łączy Mandelbrota z Julią: funkcja zwrotna
+\kod{onPickC} klasy \kod{MandelbrotRenderer} ustawia $c$ zbioru Julii i przełącza tryb.
+
+\subsubsection*{\kod{Image}, \kod{LineReader} (\kod{core})}
+
+\kod{Image}: \kod{resize}, \kod{fill}, \kod{set}/\kod{get} (piksele poza
+obrazem są ignorowane, więc rysowanie nie wymaga przycinania),
+\kod{drawLine} (Bresenham), \kod{pixels()} -- bezpośredni dostęp do bufora
+w pętlach, \kod{bytes()} -- bajty RGBA dla SFML. Funkcje wolne:
+\kod{downsample(image, k)} -- zmniejszenie z uśrednieniem bloków
+$k \times k$, \kod{drawFitted(src, dst)} -- wpisanie obrazu w inny
+z zachowaniem proporcji (podgląd klatek animacji). \kod{saveImage(image,
+path)} -- zapis PNG lub BMP przez \kod{sf::Image}.
+
+\kod{LineReader}: \kod{fromFile}, \kod{fromString} (testy), \kod{next()} --
+następny niepusty wiersz bez komentarza, \kod{line()}, \kod{lineNumber()},
+\kod{numbers()}, \kod{numbers(n)} -- dokładnie $n$ liczb, \kod{integer()},
+\kod{fail(msg)} -- wyjątek z bieżącym numerem wiersza. Liczby parsujemy
+funkcją \kod{std::from\_chars}, odrzucając wartości nieskończone i NaN.
+
+\subsubsection*{\kod{ComplexRenderer} (\kod{complex/ComplexRenderer.hpp}) -- baza fraktali zespolonych}
+
+Zmienne: \kod{view\_} -- bieżący widok, \kod{homeX\_}, \kod{homeY\_},
+\kod{homeSpanX\_}, \kod{homeSpanY\_} -- widok startowy, \kod{needsFit\_} --
+dopasuj widok startowy przy najbliższym \kod{render()} (rozmiar obrazu nie
+jest wcześniej znany), \kod{width\_}, \kod{height\_} -- rozmiar ostatniego
+obrazu (do przeliczania pikseli myszy), \kod{maxIterations\_},
+\kod{palettes\_} -- kopie palet wbudowanych i palety wczytane,
+\kod{palette\_} -- indeks wybranej, \kod{colorDensity\_},
+\kod{threadCount\_} -- liczba wątków (0 = wszystkie rdzenie),
+\kod{zoomAnimation\_}.
+
+Metody: \kod{renderView(image, view)} -- wielowątkowe liczenie dowolnego
+widoku, bez zmiany stanu (używają go \kod{render}, \kod{renderExport}
+i animacja przybliżania); \kod{homeView(w, h)}, \kod{currentViewFor(w, h)} --
+widok startowy i bieżący dla obrazu innego rozmiaru; \kod{colorFor()} --
+płynne kolorowanie; \kod{drawPaletteControls()}, \kod{drawPaletteEditor()},
+\kod{drawPaletteFileDialogs()} -- panel palet.
+
+Klasy pochodne podają tylko część specyficzną:
+\kod{escapeAt(re, im)} -- iteracja punktu, opcjonalnie
+\kod{pixelColor(re, im)} (Newton koloruje inaczej niż czasem ucieczki),
+\kod{escapeDegree()} (potęga do płynnego kolorowania) i
+\kod{drawExtraControls()}. Wspólną pętlę iteracji \kod{iterateQuadratic},
+\kod{smoothIterationCount} i test kardioidy zawiera \kod{Escape.hpp}.
+\kod{NewtonRenderer::solve()} i \kod{MultibrotRenderer::iterate()} są
+statyczne, aby testy mogły je wywołać bez obiektu.
+
+\subsubsection*{\kod{ZoomAnimation}, \kod{Palette} (\kod{complex})}
+
+\kod{ZoomAnimation}: \kod{start(dir, from, to)} -- tworzy katalog
+\kod{zoom-animation-N}, \kod{tick(renderer)} -- liczy i zapisuje jedną
+klatkę, \kod{stop()}, \kod{viewAt(from, to, t)} -- widok klatki (wzór
+z rozdziału 6.6), \kod{drawControls(renderer)} -- sekcja panelu.
+
+\kod{Palette}: \kod{sample(t)} -- kolor w punkcie $t$, \kod{stops()} --
+punkty kontrolne (wersja modyfikowalna dla edytora, który pilnuje
+kolejności), \kod{builtins()}, \kod{load(path)}, \kod{save(path)}.
+
+\subsubsection*{\kod{IfsRenderer}, \kod{IfsAnimation} (\kod{ifs})}
+
+\kod{IfsRenderer} -- zmienne: \kod{transforms\_} -- przekształcenia,
+\kod{seed\_} -- ziarno generatora, \kod{pointCount\_}, \kod{preset\_} --
+indeks wbudowanego fraktala ($-1$ = własny), \kod{zoom\_},
+\kod{offsetX\_}, \kod{offsetY\_} -- widok względem dopasowania,
+\kod{fitScale\_} -- piksele na jednostkę przy dopasowaniu,
+\kod{lastBounds\_} -- prostokąt otaczający ostatniej klatki,
+\kod{lastArea\_} -- liczba pikseli okna (do skalowania liczby punktów przy
+eksporcie). Metody: \kod{renderFrame(image, previousBounds)} -- gra
+w chaos z dopasowaniem (z wygładzaniem kadru dla animacji),
+\kod{presets()}, \kod{loadPreset(i)}, \kod{drawTransformList()},
+\kod{drawTransform(i)}, \kod{drawTransformButtons()},
+\kod{hasOtherPositiveWeight(i)} -- czy inne przekształcenie ma dodatnią
+wagę (nie pozwalamy wyzerować ostatniej).
+
+\kod{IfsAnimation} -- zmienne: \kod{shapes\_}, \kod{durations\_},
+\kod{labels\_} -- ciąg fraktali, liczby klatek przejść i nazwy;
+\kod{width\_}, \kod{height\_}, \kod{points\_}, \kod{format\_} -- ustawienia
+eksportu; \kod{running\_}, \kod{segment\_}, \kod{frame\_}, \kod{written\_},
+\kod{total\_} -- postęp; \kod{from\_}, \kod{to\_} -- fraktale bieżącego
+przejścia po wyrównaniu liczby przekształceń; \kod{preview\_} -- ostatnia
+klatka. Metody: \kod{loadScenario(path)}, \kod{start(dir, bmp)},
+\kod{tick()} -- jedna klatka: interpolacja, \kod{renderFrame}, zapis pliku,
+przejście do następnej klatki lub przejścia; \kod{render()} -- podgląd
+ostatniej klatki albo pierwszego fraktala ciągu; \kod{addFractal()},
+\kod{removeFractal(i)}, \kod{setPreset(i, p)}.
+
+\subsubsection*{\kod{LSystem}, \kod{Turtle}, \kod{LSystemRenderer} (\kod{lsystem})}
+
+\kod{LSystem}: \kod{parse(LineReader\&)} -- parser \kod{.lsys},
+\kod{expand(maxLength)} -- przepisywanie z limitem, \kod{toText()} --
+zapis w formacie \kod{.lsys}. \kod{Turtle}: \kod{walk(commands, fn)} --
+wspólny przebieg żółwia, \kod{measure()} -- prostokąt otaczający,
+\kod{draw(commands, image, color, thickness)} -- rysowanie dopasowane do
+obrazu. \kod{LSystemRenderer}: \kod{commands\_} -- rozwinięty napis
+przechowywany między klatkami (zmiana samego kąta nie wymaga ponownego
+rozwijania), \kod{needsExpand\_}, \kod{axiomBuf\_}, \kod{rulesBuf\_} --
+bufory pól tekstowych panelu, \kod{applyEdit()} -- składa z pól tekst
+w formacie \kod{.lsys} i parsuje go tym samym parserem, więc komunikaty
+błędów są takie same jak dla plików.
+
+\subsection{Standard kodowania}
+
+\begin{itemize}
+  \item Formatowanie \kod{clang-format} (wcięcia 4 spacje, wiersze do 120
+        znaków) -- zastosowane do wszystkich plików.
+  \item Analiza \kod{clang-tidy} z grupami reguł \kod{bugprone},
+        \kod{cppcoreguidelines}, \kod{modernize}, \kod{performance},
+        \kod{readability}, \kod{misc} i \kod{clang-analyzer}. Wyłączyliśmy
+        tylko reguły sprzeczne z używanymi bibliotekami (np.\ funkcje ImGui
+        typu \kod{printf}) -- uzasadnienia są w pliku \kod{.clang-tidy}.
+        Kod projektu nie generuje żadnego ostrzeżenia.
+  \item Nazewnictwo: klasy \kod{CamelCase}, funkcje i zmienne
+        \kod{camelBack}, składowe prywatne z sufiksem \kod{\_}, stałe
+        \kod{kCamelCase}.
+  \item Kompilacja z \kod{-Wall -Wextra -Wpedantic} (GCC) i \kod{/W4} (MSVC)
+        bez ostrzeżeń w naszym kodzie.
+  \item Każdy plik nagłówkowy zaczyna się komentarzem \kod{@file},
+        a publiczne klasy i metody mają komentarze Doxygen; Doxygen nie
+        zgłasza ostrzeżeń.
+\end{itemize}
+
+% ---------------------------------------------------------------
+\section{Testowanie}
+
+\subsection{Procedura testowa}
+
+Testy automatyczne działają bez okna, więc można je uruchamiać po każdej
+zmianie, także na komputerze bez ekranu:
+\begin{Verbatim}
+cmake -S . -B build -DFE_BUILD_TESTS=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+\end{Verbatim}
+Testy nie używają zewnętrznych bibliotek: makra \kod{CHECK},
+\kod{CHECK\_NEAR} i \kod{CHECK\_PARSE\_ERROR\_LINE} (\kod{tests/TestUtil.hpp})
+zliczają niespełnione warunki, a program testowy kończy się kodem błędu, gdy
+choć jeden nie przeszedł. Pliki potrzebne testom (poprawne i celowo
+błędne) tworzone są w katalogu tymczasowym i usuwane po teście.
+Interfejsu użytkownika nie da się sprawdzić bez okna -- testujemy go
+ręcznie według scenariuszy z punktu~\ref{sec:calosciowe}.
+
+\subsection{Testy niezależnych bloków}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l c X@{}}
+  \toprule
+  Program & Testy & Co sprawdza \\
+  \midrule
+  \kod{core\_tests} & 8 &
+    \kod{LineReader}: komentarze, puste wiersze, numery wierszy, przecinki,
+    znaki i wykładniki, błąd z numerem wiersza przy złej liczbie wartości
+    i niepoprawnej liczbie, brak pliku (wiersz 0); \kod{Image}: piksele poza
+    obrazem, układ bajtów RGBA, odcinek ukośny z oboma końcami i odcinek
+    przycięty do obrazu;
+    \kod{downsample} (średnia z zaokrągleniem), \kod{drawFitted} (proporcje,
+    czarne marginesy) \\
+  \kod{complex\_tests} & 22 &
+    znane punkty: $c = 0$, $c = -1$ i $c = i$ należą do zbioru Mandelbrota,
+    $c = 1$ ucieka po 3 krokach z $|z|^2 = 25$; test kardioidy zgodny
+    z iteracją na siatce ok.\ 2500 punktów; ciągłość płynnego kolorowania
+    (różnica sąsiednich wartości $< 0{,}5$) dla Mandelbrota i Multibrotu;
+    odwzorowanie piksel -- płaszczyzna, punkt pod kursorem stoi w miejscu
+    przy przybliżaniu, przesuwanie, dopasowanie widoku startowego;
+    cykliczność palety; Multibrot dla $d = 2$ równy Mandelbrotowi; wybór $c$
+    prawym przyciskiem; zależność zbioru Julii od $c$; pierwiastki metody
+    Newtona dla $n = 3$ i $n = 4$, brak zbieżności w $z = 0$; zapis
+    i wczytanie palety (identyczne kolory), błędy w plikach \kod{.pal}
+    z numerami wierszy; widoki animacji przybliżania; eksport w większym
+    rozmiarze pokazuje ten sam fragment \\
+  \kod{ifs\_tests} & 6 &
+    obecność wbudowanych fraktali, domyślny tryb rysuje trójkąt
+    Sierpińskiego, wczytanie i zapis \kod{.ifs} (pełna precyzja), błędne
+    pliki nie zmieniają fraktala, eksport zachowuje gęstość punktów,
+    wczytanie scenariusza i eksport animacji, błędny scenariusz \\
+  \kod{lsystem\_tests} & 23 &
+    parser: krzywa Kocha, komentarze, kolejność, spacje i tabulatory, kilka
+    reguł, wartości graniczne, błędy w regułach, liczbach i słowach
+    kluczowych z numerami wierszy (licząc komentarze i puste wiersze), brak
+    sekcji; przepisywanie: liczba symboli $5^n$ w krzywej Kocha,
+    jednoczesność zastępowania, ciąg Fibonacciego w L-systemie glonów,
+    reguła pusta, limit długości (dokładnie na granicy dozwolone);
+    żółw: krok, obrót w lewo, stos, ignorowanie symboli pomocniczych,
+    dopasowanie rysunku do obrazu \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Wszystkie 59 testów przechodzi (\kod{100\% tests passed, 0 tests failed out of 4}).
+
+\subsection{Testy powiązań bloków}
+
+\begin{itemize}
+  \item \textbf{Parser $\to$ renderer:} błąd w pliku (\kod{.ifs},
+        \kod{.anim}, \kod{.pal}) zgłasza wyjątek z numerem wiersza, a stan
+        trybu pozostaje bez zmian -- sprawdzane automatycznie w
+        \kod{ifs\_tests} (definicja IFS i scenariusz animacji).
+  \item \textbf{Scenariusz $\to$ eksport $\to$ pliki:} wczytany scenariusz
+        z trzema fraktalami i przejściami 10 i 5 klatek daje dokładnie 15
+        plików w nowym katalogu.
+  \item \textbf{Mandelbrot $\to$ Julia:} prawy przycisk wywołuje funkcję
+        zwrotną ze współrzędnymi klikniętego punktu.
+  \item \textbf{Widok okna $\to$ eksport:} piksel $(3x, 3y)$ obrazu
+        3 razy większego ma ten sam kolor co piksel $(x, y)$ okna.
+  \item \textbf{Ręcznie:} zmiana trybu w trakcie animacji (generowanie ma
+        się wstrzymać i wznowić po powrocie), zapis obrazu po wczytaniu
+        definicji, przerwanie eksportu przyciskiem \textit{Stop} (w katalogu
+        zostają tylko pełne klatki), zmiana rozmiaru okna w trakcie animacji.
+\end{itemize}
+
+\subsection{Testy całościowe}
+\label{sec:calosciowe}
+
+\begin{enumerate}
+  \item Uruchomienie programu bez plików -- każdy tryb pokazuje fraktal.
+  \item Mandelbrot: przybliżenie kółkiem w dolinę koników morskich
+        do granicy precyzji, przesuwanie, \textit{Reset view}, zmiana palety
+        i liczby iteracji; prawy przycisk otwiera zbiór Julii.
+  \item Wczytanie wszystkich plików z \kod{data/} w odpowiednich trybach
+        oraz celowo uszkodzonych kopii (okno błędu z numerem wiersza).
+  \item IFS: edycja współczynników paproci, zapis definicji, wczytanie jej
+        ponownie.
+  \item Animacja IFS według \kod{data/sierpinski\_paproc.anim}
+        (Sierpiński $\to$ paproć $\to$ smok $\to$ Sierpiński, 180 klatek)
+        i obejrzenie klatek w przeglądarce obrazów jako pokazu slajdów.
+  \item Animacja przybliżania zbioru Mandelbrota (120 klatek).
+  \item Edytor palet: dodanie i usunięcie punktów, zapis \kod{.pal},
+        wczytanie \kod{data/zachod\_slonca.pal}.
+  \item Zapis obrazu $8\times$ z wygładzaniem $4 \times 4$ (komunikat
+        o zbyt dużym obrazie) i $2\times$ z wygładzaniem $4 \times 4$.
+  \item Zmiana rozmiaru i maksymalizacja okna w każdym trybie.
+\end{enumerate}
+
+\subsection{Pomiary wydajności}
+\label{sec:wydajnosc}
+
+Czas liczenia obrazu $940 \times 752$ (obszar fraktala w domyślnym oknie)
+zmierzyliśmy na laptopie z procesorem Intel Core Ultra~7 155H
+(22 wątki sprzętowe), Linux, GCC~16, kompilacja Release (\kod{-O3});
+podajemy najlepszy z trzech pomiarów.
+
+\begin{center}
+\begin{tabular}{@{}lrrrrr@{}}
+  \toprule
+  Widok zbioru Mandelbrota & 1 wątek & 2 wątki & 4 wątki & 8 wątków & 22 wątki \\
+  \midrule
+  startowy, 256 iteracji & 36 ms & 34 ms & 22 ms & 14 ms & 18 ms \\
+  przybliżenie $2{,}3\cdot10^4$, 2000 iteracji & 209 ms & 147 ms & 86 ms & 52 ms & 33 ms \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+Przy trudnym widoku 22 wątki dają przyspieszenie 6,4 razy, co pozwala
+płynnie przeciągać obraz. Przyspieszenie nie jest liniowe, bo procesor ma
+rdzenie różnej wydajności (6 wydajnych, 10 energooszczędnych). W widoku
+startowym większość pikseli należy do kardioidy i jest liczona natychmiast,
+więc pracy jest mało, a koszt uruchomienia 22 wątków przeważa nad zyskiem.
+Pozostałe pomiary: IFS ze 100\,000 punktów -- ok.\ 4 ms, krzywa Kocha
+(4 iteracje) -- poniżej 1 ms, zapis zbioru Mandelbrota w rozmiarze
+$2\times$ z wygładzaniem $4 \times 4$ (liczone $7520 \times 6016$
+pikseli) -- ok.\ 0,7 s.
+
+\subsection{Niezmienniki}
+
+\begin{itemize}
+  \item Obraz fraktala zespolonego nie zależy od liczby wątków (test
+        porównuje piksel po pikselu obrazy z 1 i 7 wątków oraz z 1 i 8 wątków
+        dla Newtona).
+  \item Liczba zapisanych klatek animacji IFS jest równa sumie liczb klatek
+        przejść, a animacji przybliżania -- zadanej liczbie klatek.
+  \item Pierwsza i ostatnia klatka przejścia to dokładnie fraktale $A$ i $B$.
+  \item W animacji przybliżania jeden punkt płaszczyzny pozostaje pod tym samym
+        pikselem w każdej klatce, a stosunek skal kolejnych klatek jest stały.
+  \item Przy przybliżaniu punkt pod kursorem nie zmienia współrzędnych.
+  \item Zapis i ponowne wczytanie definicji (\kod{.ifs}, \kod{.lsys},
+        \kod{.pal}) daje identyczny fraktal lub paletę.
+  \item Błędny plik nigdy nie zmienia bieżącego stanu programu.
+\end{itemize}
+
+% ---------------------------------------------------------------
+\section{Wdrożenie, raport i wnioski}
+\label{sec:raport}
+
+\subsection{Uruchomienie}
+
+Program dla Windows jest w katalogu \kod{BIN} archiwum
+(\kod{fractal-explorer.exe}, biblioteki linkowane statycznie) razem
+z katalogiem \kod{data} z przykładami. Ze źródeł program budujemy
+poleceniami:
+\begin{Verbatim}
+git submodule update --init --recursive
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+\end{Verbatim}
+W Visual Studio 2026 wystarczy otworzyć katalog projektu (\textit{File
+$\to$ Open $\to$ Folder}). Na Linuksie trzeba wcześniej zainstalować
+zależności SFML (lista w \kod{README.md}).
+
+\subsection{Realizacja wymagań}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}X c@{}}
+  \toprule
+  Wymaganie podstawowe & Zrealizowane \\
+  \midrule
+  Interfejs: obszar fraktala, panel z polami i suwakami, menu, okna wyboru
+  plików, przeliczanie obrazu po zmianie rozmiaru okna & \tak \\
+  Mandelbrot: przybliżanie kółkiem w punkt pod kursorem, przeciąganie, widok
+  startowy, liczba iteracji & \tak \\
+  Julia: $c$ kliknięciem na zbiorze Mandelbrota lub w panelu & \tak \\
+  Płynne kolorowanie, co najmniej trzy palety & \tak\ (4 palety) \\
+  IFS: gra w chaos, wbudowane trójkąt Sierpińskiego i paproć, edycja
+  współczynników, wczytywanie i zapis, kolor wg przekształcenia,
+  automatyczna skala & \tak \\
+  Animacja przejścia dwóch fraktali IFS, podgląd klatek, zapis PNG/BMP & \tak \\
+  L-systemy: panel i plik, żółw z rozgałęzieniami, wbudowane krzywa Kocha,
+  smok Heighwaya i roślina, dopasowanie do okna & \tak \\
+  Zapis bieżącego widoku do PNG lub BMP & \tak \\
+  \midrule
+  Wymaganie rozszerzone & \\
+  \midrule
+  Wielowątkowe liczenie zbiorów zespolonych & \tak \\
+  Animacja w tle z paskiem postępu i możliwością przerwania & \czesc \\
+  Animacja przez więcej niż dwa fraktale według pliku scenariusza & \tak \\
+  Fraktale IFS 3D z pozycją obserwatora & \nie \\
+  Animacja przybliżania zbioru Mandelbrota lub Julii & \tak\ (wszystkie
+  fraktale zespolone) \\
+  Edytor palet z zapisem i wczytywaniem & \tak \\
+  Burning Ship, Multibrot, fraktal Newtona & \tak \\
+  Zapis w rozdzielczości większej niż okno z wygładzaniem & \tak \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Co się nie udało i dlaczego}
+
+\begin{itemize}
+  \item \textbf{Fraktale IFS 3D.} Wymagały osobnego formatu plików
+        (12 współczynników), rzutowania perspektywicznego, bufora głębi
+        i sterowania kamerą -- praktycznie drugiego modułu IFS. Wobec
+        ograniczonego czasu wybraliśmy poszerzenia dotyczące istniejących
+        trybów. Parser scenariusza akceptuje już nagłówek z typem
+        scenariusza i pozycją obserwatora, więc format jest przygotowany na
+        to rozszerzenie.
+  \item \textbf{Animacja ,,w tle''.} Klatki animacji liczymy w wątku głównym,
+        po jednej na obieg pętli, a nie w osobnym wątku. Pasek postępu,
+        podgląd i przerwanie działają, a okno reaguje między klatkami;
+        przy bardzo dużych klatkach (np.\ 4096 pikseli i 2~mln punktów)
+        interfejs odpowiada jednak z opóźnieniem równym czasowi liczenia
+        klatki. Klatki animacji przybliżania liczone są wielowątkowo, więc tam
+        problem jest niewielki.
+  \item \textbf{Generowanie animacji tylko w aktywnym trybie.} Przełączenie
+        trybu wstrzymuje animację do powrotu (metodę \kod{tick()} aplikacja
+        wywołuje tylko dla aktywnego trybu).
+\end{itemize}
+
+\subsection{Możliwe ulepszenia}
+
+\begin{itemize}
+  \item Głębsze przybliżanie: arytmetyka podwójnej precyzji
+        (\textit{double-double}) albo metoda perturbacji pozwoliłyby
+        przekroczyć granicę $10^{-14}$.
+  \item Liczenie gry w chaos na wielu wątkach (osobne generatory losowe
+        i bufory trafień sumowane na końcu) oraz kolorowanie IFS według
+        gęstości trafień (skala logarytmiczna).
+  \item Generowanie animacji w osobnym wątku roboczym z flagą przerwania
+        \kod{std::atomic<bool>}.
+  \item Fraktale IFS 3D zgodnie z zarysem projektu.
+  \item Kolorowanie L-systemów według głębokości rozgałęzienia.
+\end{itemize}
+
+\subsection{Wnioski}
+
+Wspólny interfejs \kod{FractalRenderer} i zasada, że \kod{render()} rysuje
+tylko do własnego bufora pikseli, okazały się najważniejszymi decyzjami
+projektu. Pozwoliły trzem osobom pracować równolegle nad niezależnymi
+modułami, dodawać kolejne tryby (Burning Ship, Multibrot, Newton, animacja
+IFS) bez zmian w aplikacji oraz testować całą część obliczeniową
+automatycznie, bez okna. Dodanie wielowątkowości ograniczyło się do jednej
+funkcji, bo kolor każdego piksela zależał wyłącznie od jego współrzędnych.
+Wspólne narzędzia (CMake z bibliotekami w submodułach, clang-format,
+clang-tidy, pull requesty) sprawiły, że projekt budował się tak samo na
+Windows i Linuksie, a kod zachował jednolity styl. Zrealizowaliśmy wszystkie
+wymagania podstawowe oraz pięć z siedmiu poszerzeń w całości i jedno
+częściowo.
+
+\end{document}
