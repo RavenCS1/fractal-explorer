@@ -1,7 +1,13 @@
 #include "complex/Palette.hpp"
 
+#include "core/LineReader.hpp"
+
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
 #include <utility>
 
 namespace {
@@ -16,7 +22,7 @@ Color lerp(Color a, Color b, double t) {
 
 } // namespace
 
-Palette::Palette(const char* name, std::vector<Stop> stops) : name_(name), stops_(std::move(stops)) {}
+Palette::Palette(std::string name, std::vector<Stop> stops) : name_(std::move(name)), stops_(std::move(stops)) {}
 
 Color Palette::sample(double t) const {
     if (stops_.empty())
@@ -79,4 +85,41 @@ const std::vector<Palette>& Palette::builtins() {
         },
     };
     return kPalettes;
+}
+
+Palette Palette::load(const std::string& path) {
+    LineReader in = LineReader::fromFile(path);
+    std::vector<Stop> stops;
+    while (in.next()) {
+        const std::vector<double> v = in.numbers(4); // position r g b
+        if (v[0] < 0.0 || v[0] >= 1.0)
+            in.fail("Position must be in [0, 1)");
+        if (!stops.empty() && v[0] <= stops.back().position)
+            in.fail("Positions must increase from line to line");
+        Color c;
+        for (int i = 1; i <= 3; ++i) {
+            if (v[i] != std::floor(v[i]) || v[i] < 0.0 || v[i] > 255.0)
+                in.fail("Color components must be integers 0..255");
+        }
+        c.r = static_cast<std::uint8_t>(v[1]);
+        c.g = static_cast<std::uint8_t>(v[2]);
+        c.b = static_cast<std::uint8_t>(v[3]);
+        stops.push_back({v[0], c});
+    }
+    if (stops.size() < kMinStops)
+        in.fail("A palette needs at least " + std::to_string(kMinStops) + " stops");
+    return {std::filesystem::path(path).stem().string(), std::move(stops)};
+}
+
+void Palette::save(const std::string& path) const {
+    std::ofstream out(path);
+    if (!out)
+        throw std::runtime_error("Cannot open file for writing: " + path);
+    out << "# " << name_ << "\n# position r g b\n";
+    out.precision(std::numeric_limits<double>::max_digits10);
+    for (const Stop& s : stops_)
+        out << s.position << ' ' << int{s.color.r} << ' ' << int{s.color.g} << ' ' << int{s.color.b} << '\n';
+    out.close();
+    if (!out)
+        throw std::runtime_error("Failed to write palette: " + path);
 }

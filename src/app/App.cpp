@@ -4,6 +4,7 @@
 #include "complex/JuliaRenderer.hpp"
 #include "complex/MandelbrotRenderer.hpp"
 #include "complex/MultibrotRenderer.hpp"
+#include "complex/NewtonRenderer.hpp"
 #include "core/ImageIO.hpp"
 #include "core/ParseError.hpp"
 #include "ifs/IfsAnimation.hpp"
@@ -23,6 +24,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <new>
 #include <stdexcept>
 #include <utility>
 
@@ -86,6 +88,7 @@ App::App() : window_(sf::VideoMode({1280u, 800u}), "Fractal Explorer") {
     renderers_.push_back(std::move(julia));
     renderers_.push_back(std::make_unique<BurningShipRenderer>());
     renderers_.push_back(std::make_unique<MultibrotRenderer>());
+    renderers_.push_back(std::make_unique<NewtonRenderer>());
     renderers_.push_back(std::make_unique<IfsRenderer>());
     renderers_.push_back(std::make_unique<LSystemRenderer>());
     renderers_.push_back(std::make_unique<IfsAnimation>());
@@ -295,6 +298,7 @@ void App::drawUi() {
     drawMenuBar();
     drawPanel();
     drawStatusBar();
+    drawSaveImagePopup();
     drawFileDialogs();
     drawErrorPopup();
 }
@@ -311,7 +315,7 @@ void App::drawMenuBar() {
             openFileDialog(kDlgSaveDef, "Save definition", current().fileFilter(), true);
         ImGui::Separator();
         if (ImGui::MenuItem("Save image..."))
-            openFileDialog(kDlgSaveImage, "Save image", ".png,.bmp", true);
+            showSaveImage_ = true;
         ImGui::Separator();
         if (ImGui::MenuItem("Quit"))
             window_.close();
@@ -370,8 +374,8 @@ void App::drawPanel() {
         ImGui::PopID();
 
         ImGui::Separator();
-        if (ImGui::Button("Save image"))
-            openFileDialog(kDlgSaveImage, "Save image", ".png,.bmp", true);
+        if (ImGui::Button("Save image..."))
+            showSaveImage_ = true;
     }
     ImGui::End();
 }
@@ -408,11 +412,7 @@ void App::drawFileDialogs() {
 
     if (dlg->Display(kDlgSaveImage, ImGuiWindowFlags_NoCollapse, minSize, maxSize)) {
         if (dlg->IsOk()) {
-            try {
-                saveImage(image_, dlg->GetFilePathName());
-            } catch (const std::exception& e) {
-                errorMessage_ = e.what();
-            }
+            saveImageTo(dlg->GetFilePathName());
         }
         dlg->Close();
     }
@@ -450,5 +450,61 @@ void App::drawErrorPopup() {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
+}
+
+void App::drawSaveImagePopup() {
+    if (showSaveImage_) {
+        ImGui::OpenPopup("Save image");
+        showSaveImage_ = false;
+    }
+    if (!ImGui::BeginPopupModal("Save image", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+
+    ImGui::SliderInt("Size (x window)", &exportScale_, 1, kMaxExportScale, "%dx", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderInt("Antialiasing", &exportSupersample_, 1, kMaxSupersample, "%dx%d samples",
+                     ImGuiSliderFlags_AlwaysClamp);
+    const long long w = static_cast<long long>(areaWidth_) * exportScale_;
+    const long long h = static_cast<long long>(areaHeight_) * exportScale_;
+    const long long renderPixels = w * h * exportSupersample_ * exportSupersample_;
+    ImGui::Text("Output: %lld x %lld px", w, h);
+    const bool tooLarge = renderPixels > kMaxRenderPixels;
+    if (tooLarge)
+        ImGui::TextColored(ImVec4(1.F, 0.5F, 0.4F, 1.F), "Too large: lower the size or the antialiasing.");
+    else if (exportScale_ == 1 && exportSupersample_ == 1)
+        ImGui::TextDisabled("Saves the image exactly as shown.");
+    else
+        ImGui::TextDisabled("The view is recalculated at %lld x %lld px.", w * exportSupersample_,
+                            h * exportSupersample_);
+
+    ImGui::BeginDisabled(tooLarge);
+    if (ImGui::Button("Choose file...")) {
+        ImGui::CloseCurrentPopup();
+        openFileDialog(kDlgSaveImage, "Save image", ".png,.bmp", true);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void App::saveImageTo(const std::string& path) {
+    try {
+        if (exportScale_ == 1 && exportSupersample_ == 1) {
+            saveImage(image_, path);
+            return;
+        }
+        const int ss = exportSupersample_;
+        Image big(areaWidth_ * exportScale_ * ss, areaHeight_ * exportScale_ * ss);
+        current().renderExport(big, ss);
+        dirty_ = true; // renderExport may have changed size-dependent state; render() restores it
+        saveImage(ss > 1 ? downsample(big, ss) : big, path);
+    } catch (const std::bad_alloc&) {
+        dirty_ = true;
+        errorMessage_ = "Not enough memory for an image of this size.";
+    } catch (const std::exception& e) {
+        dirty_ = true;
+        errorMessage_ = e.what();
     }
 }

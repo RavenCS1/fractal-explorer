@@ -62,3 +62,16 @@ private:
     int height_ = 0;
     std::vector<Color> pixels_;
 };
+
+/**
+ * Shrinks @p source by @p factor in each direction, averaging every @p factor x @p factor block into
+ * one pixel (box filter). Used for supersampling: render larger, then downsample to smooth the edges.
+ * A factor below 2 returns a copy.
+ */
+[[nodiscard]] Image downsample(const Image& source, int factor);
+
+/**
+ * Draws @p source into @p target scaled to fit (aspect ratio kept, nearest neighbour), centered on a
+ * black background. Used to show animation frames whose size differs from the window.
+ */
+void drawFitted(const Image& source, Image& target);

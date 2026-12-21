@@ -4,11 +4,18 @@
 #include "complex/JuliaRenderer.hpp"
 #include "complex/MandelbrotRenderer.hpp"
 #include "complex/MultibrotRenderer.hpp"
+#include "complex/NewtonRenderer.hpp"
 #include "complex/Palette.hpp"
+#include "complex/ZoomAnimation.hpp"
 #include "core/Image.hpp"
+#include "core/ParseError.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 namespace {
 
@@ -214,6 +221,145 @@ void testMultibrotRender() {
     CHECK(img.get(0, 0) != Color(0, 0, 0));
 }
 
+// --- multithreading: the image must not depend on the number of threads ---
+
+bool sameImage(const Image& a, const Image& b) {
+    if (a.width() != b.width() || a.height() != b.height())
+        return false;
+    for (int y = 0; y < a.height(); ++y)
+        for (int x = 0; x < a.width(); ++x)
+            if (a.get(x, y) != b.get(x, y))
+                return false;
+    return true;
+}
+
+void testThreadCountDoesNotChangeImage() {
+    MandelbrotRenderer one;
+    MandelbrotRenderer many;
+    one.setThreadCount(1);
+    many.setThreadCount(7); // odd count, more threads than some row blocks
+    Image a(161, 97);
+    Image b(161, 97);
+    one.render(a);
+    many.render(b);
+    CHECK(sameImage(a, b));
+
+    NewtonRenderer n1;
+    NewtonRenderer n8;
+    n1.setThreadCount(1);
+    n8.setThreadCount(8);
+    n1.render(a);
+    n8.render(b);
+    CHECK(sameImage(a, b));
+}
+
+// --- Newton fractal ---
+
+void testNewtonFindsRoots() {
+    // Starting at a root: converged right away to that root.
+    CHECK(NewtonRenderer::solve(1.0, 0.0, 3, 50).root == 0);
+    // Near each cube root of unity e^(2*pi*i*j/3) -> that root.
+    CHECK(NewtonRenderer::solve(-0.5, 0.85, 3, 50).root == 1);
+    CHECK(NewtonRenderer::solve(-0.5, -0.85, 3, 50).root == 2);
+    // A positive real start always goes to 1.
+    CHECK(NewtonRenderer::solve(5.0, 0.0, 3, 100).root == 0);
+    // z = 0: derivative is zero, no root.
+    CHECK(NewtonRenderer::solve(0.0, 0.0, 3, 50).root < 0);
+    // z^4 - 1: roots 1, i, -1, -i.
+    CHECK(NewtonRenderer::solve(0.1, 2.0, 4, 100).root == 1);
+    CHECK(NewtonRenderer::solve(-3.0, 0.1, 4, 100).root == 2);
+}
+
+void testNewtonRenderColorsBasins() {
+    NewtonRenderer r;
+    Image img(120, 90);
+    r.render(img);
+    // Start view centered at 0 with span 4: the right edge (x ~ 2) converges to root 1, the
+    // upper-left area to e^(2*pi*i/3); different roots get different palette colors.
+    const Color right = img.get(119, 45);
+    const Color upperLeft = img.get(20, 5);
+    CHECK(right != Color(0, 0, 0));
+    CHECK(right != upperLeft);
+}
+
+// --- palette files ---
+
+void testPaletteSaveLoadRoundTrip() {
+    const std::string path = (std::filesystem::temp_directory_path() / "fe_test_palette.pal").string();
+    const Palette original("original", {{0.0, Color(1, 2, 3)}, {0.25, Color(250, 128, 0)}, {0.9, Color(9, 9, 9)}});
+    original.save(path);
+    const Palette loaded = Palette::load(path);
+    CHECK(loaded.stops().size() == 3);
+    CHECK(loaded.name() == "fe_test_palette");
+    for (int i = 0; i < 20; ++i)
+        CHECK(loaded.sample(i * 0.05) == original.sample(i * 0.05));
+    (void)std::remove(path.c_str());
+}
+
+void testPaletteLoadErrors() {
+    const std::string path = (std::filesystem::temp_directory_path() / "fe_test_bad.pal").string();
+    const auto write = [&path](const char* text) {
+        std::ofstream out(path);
+        out << text;
+    };
+    write("0.0 0 0 0\n0.5 255 255\n"); // missing component
+    CHECK_PARSE_ERROR_LINE(Palette::load(path), 2);
+    write("0.5 0 0 0\n0.2 1 1 1\n"); // positions not increasing
+    CHECK_PARSE_ERROR_LINE(Palette::load(path), 2);
+    write("# comment\n0.0 0 0 300\n0.5 1 1 1\n"); // component out of range
+    CHECK_PARSE_ERROR_LINE(Palette::load(path), 2);
+    write("0.0 0 0 0\n"); // only one stop
+    CHECK_PARSE_ERROR_LINE(Palette::load(path), 1);
+    (void)std::remove(path.c_str());
+}
+
+// --- zoom animation ---
+
+void testZoomAnimationViews() {
+    ComplexView from;
+    from.centerX = -0.75;
+    from.centerY = 0.0;
+    from.scale = 0.01;
+    ComplexView to;
+    to.centerX = -0.743;
+    to.centerY = 0.131;
+    to.scale = 1e-6;
+
+    const ComplexView v0 = ZoomAnimation::viewAt(from, to, 0.0);
+    const ComplexView v1 = ZoomAnimation::viewAt(from, to, 1.0);
+    CHECK_NEAR(v0.scale, from.scale, 1e-15);
+    CHECK_NEAR(v0.centerX, from.centerX, 1e-12);
+    CHECK_NEAR(v1.scale, to.scale, 1e-18);
+    CHECK_NEAR(v1.centerY, to.centerY, 1e-12);
+
+    // Geometric zoom: every step shrinks the scale by the same ratio.
+    const double r1 = ZoomAnimation::viewAt(from, to, 0.25).scale / v0.scale;
+    const double r2 = ZoomAnimation::viewAt(from, to, 0.5).scale / ZoomAnimation::viewAt(from, to, 0.25).scale;
+    CHECK_NEAR(r1, r2, 1e-9);
+
+    // One point of the plane keeps its pixel in every frame (here: a 400 x 300 image).
+    const auto pixelOf = [](const ComplexView& v, double re) { return ((re - v.centerX) / v.scale) + 200.0; };
+    const double fixedRe = to.centerX + ((to.centerX - from.centerX) / (from.scale - to.scale) * to.scale);
+    const double p0 = pixelOf(v0, fixedRe);
+    for (int i = 1; i <= 10; ++i)
+        CHECK_NEAR(pixelOf(ZoomAnimation::viewAt(from, to, i * 0.1), fixedRe), p0, 1e-6);
+}
+
+void testExportShowsSameArea() {
+    MandelbrotRenderer m;
+    Image small(100, 80);
+    m.render(small);
+    m.onZoom(4.0, 30, 20);
+    m.render(small);
+    // A 3x larger export renders the same view: its pixel (3x, 3y) is the window's pixel (x, y).
+    const ComplexView big = m.currentViewFor(300, 240);
+    CHECK_NEAR(big.scale * 3.0, m.view().scale, 1e-15);
+    CHECK_NEAR(big.centerX, m.view().centerX, 1e-15);
+    Image exported(300, 240);
+    m.renderExport(exported, 3);
+    CHECK(exported.get(150, 120) == small.get(50, 40));
+}
+
 } // namespace
 
 int main() {
@@ -232,5 +378,12 @@ int main() {
     testMultibrotPower2IsMandelbrot();
     testMultibrotSmoothCountIsContinuous();
     testMultibrotRender();
+    testThreadCountDoesNotChangeImage();
+    testNewtonFindsRoots();
+    testNewtonRenderColorsBasins();
+    testPaletteSaveLoadRoundTrip();
+    testPaletteLoadErrors();
+    testZoomAnimationViews();
+    testExportShowsSameArea();
     return testResult();
 }

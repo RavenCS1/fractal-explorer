@@ -51,6 +51,8 @@ private:
     void drawStatusBar();
     void drawFileDialogs();
     void drawErrorPopup();
+    void drawSaveImagePopup();
+    void saveImageTo(const std::string& path);
     void updateImage();
 
     void setMode(int index);
@@ -82,9 +84,18 @@ private:
 
     std::string errorMessage_; // non-empty = show error popup
     bool showAbout_ = false;
+    bool showSaveImage_ = false; ///< Open the "Save image" options popup on the next frame.
+
+    // "Save image" options: output = fractal area x exportScale_, rendered exportSupersample_ times larger
+    // in each direction and averaged down (antialiasing).
+    int exportScale_ = 1;
+    int exportSupersample_ = 1;
 
     static constexpr float kPanelWidth = 340.f;
     static constexpr double kKeyZoomFactor = 1.25; ///< One +/- key press zooms like one mouse wheel notch.
     static constexpr int kKeyPanPixels = 50;       ///< One arrow key press pans by this many pixels.
-    static constexpr int kClickMaxDistance = 3;    // px; a left press that moves less than this is a click
+    static constexpr int kClickMaxDistance = 3;    ///< px; a left press that moves less than this is a click.
+    static constexpr int kMaxExportScale = 8;      ///< Largest output size, in multiples of the fractal area.
+    static constexpr int kMaxSupersample = 4;      ///< Largest antialiasing factor (samples per axis).
+    static constexpr long long kMaxRenderPixels = 400'000'000; ///< Limit of the temporary image (1.6 GB).
 };
