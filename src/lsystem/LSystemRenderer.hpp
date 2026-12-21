@@ -14,15 +14,19 @@
 /**
  * Draws an LSystem with turtle graphics.
  *
+ * Starts with the built-in Koch curve; the Heighway dragon and a plant are built in too, and any .lsys file
+ * (e.g. from the data/ directory) can be loaded through File > Load definition.
+ *
  * Owner: Patryk.
  */
-
 class LSystemRenderer : public FractalRenderer {
 public:
     LSystemRenderer();
 
     [[nodiscard]] const char* name() const override { return "L-system"; }
     void render(Image& image) override;
+    /// Same picture with lines @p supersample pixels thick, so they keep their weight after downsampling.
+    void renderExport(Image& image, int supersample) override;
     bool drawControls() override;
 
     [[nodiscard]] const char* fileFilter() const override { return ".lsys"; }
@@ -37,6 +41,7 @@ private:
     int iterationsDone_ = 0;
 
     void loadBuiltIn(int index);
+    void expandIfNeeded();
     void syncEditFields(); // copies axiom and rules from lsystem_ into the text fields
     bool applyEdit();      // parses the text fields; on error keeps the old L-system
 

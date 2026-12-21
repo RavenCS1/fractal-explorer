@@ -44,7 +44,7 @@ struct LSystem {
      * @throws ParseError with the line number of the offending line, or line 0 for a missing keyword.
      */
     static LSystem parse(LineReader& in);
-    /// Serializes back to .lsys format. @todo Not implemented yet (declared only).
+    /// Serializes back to .lsys format (parse() of the result gives an equal LSystem).
     [[nodiscard]] std::string toText() const;
 
     bool operator==(const LSystem& other) const {

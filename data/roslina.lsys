@@ -1,0 +1,7 @@
+# Roslina (rozgalezienia: [ zapisuje, ] przywraca pozycje zolwia)
+axiom X
+rule X=F+[[X]-X]-F[-FX]+X
+rule F=FF
+angle 25
+heading 90
+iterations 5

@@ -230,8 +230,6 @@ void testExpandStopsAtLimit() {
     CHECK(exact.iterationsDone == 2);
 }
 
-} // namespace
-
 // --- Turtle tests ---
 
 void testTurtleSingleStep() {
@@ -305,6 +303,7 @@ void testTurtleDrawKoch() {
                 ++lit;
     CHECK(lit > 100);
 }
+} // namespace
 
 int main() {
     testParseKoch();
