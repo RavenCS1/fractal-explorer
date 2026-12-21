@@ -2,6 +2,23 @@
 
 Interactive fractal explorer in C++ with SFML and Dear ImGui: Mandelbrot and Julia sets, IFS fractals, L-systems, and IFS morphing animations.
 
+## Features
+
+- **Complex fractals:** Mandelbrot, Julia (right-click the Mandelbrot set to pick *c*), Burning Ship, Multibrot (*z^n + c*)
+  and the Newton fractal (*z^n − 1*). Smooth (band-free) coloring, built-in palettes and a palette editor with
+  `.pal` files, multithreaded rendering, and a zoom animation from the start view into the current view.
+- **IFS:** chaos game with per-transform colors and automatic fitting; built-in Sierpinski triangle (default),
+  Barnsley fern, Heighway dragon and fractal tree; coefficient editor; load/save `.ifs`.
+- **IFS animation:** morphing through two or more IFS fractals (built-ins, `.ifs` files or an `.anim` scenario),
+  frames previewed while they are generated and saved as numbered PNG/BMP files.
+- **L-systems:** axiom, rules, angle and iterations in the panel or from `.lsys`; turtle graphics with branches;
+  built-in Koch curve (default), Heighway dragon and plant.
+- **Saving images:** the current view as PNG/BMP, optionally larger than the window (up to 8x) with supersampling
+  antialiasing (up to 4x4 samples per pixel).
+
+**Controls:** mouse wheel or `+`/`-` zoom at the cursor, drag or arrow keys pan, `R`/`Home` resets the view,
+right click on the Mandelbrot set opens the Julia set for that point.
+
 ## Building
 
 ```bash
@@ -29,19 +46,26 @@ cmake --build build --config Release
 build\bin\Release\fractal-explorer.exe
 ```
 
-**Tests** (headless): `ctest --test-dir build --output-on-failure` (on Windows add `-C Release`).
+**Tests** (headless) are built when `FE_BUILD_TESTS` is on:
+
+```bash
+cmake -S . -B build -DFE_BUILD_TESTS=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure   # on Windows add -C Release
+```
 
 ## Project structure
 
 | Directory      | CMake target       | Owner      | Contents |
 |----------------|--------------------|------------|----------|
-| `src/core`     | `fe_core`          | shared     | `Image`, `Color`, `FractalRenderer`, `LineReader`, `ParseError`, `saveImage` |
-| `src/app`      | `fractal-explorer` | Jakub      | window, event loop, menu, panel, status bar, file dialogs |
-| `src/complex`  | `fe_complex`       | Jakub      | Mandelbrot, Julia |
-| `src/ifs`      | `fe_ifs`           | Marcel     | IFS, chaos game, transition animation |
+| `src/core`     | `fe_core`          | shared     | `Image` (+ `downsample`, `drawFitted`), `Color`, `FractalRenderer`, `LineReader`, `ParseError`, `saveImage` |
+| `src/app`      | `fractal-explorer` | Jakub      | window, event loop, menu, panel, status bar, file dialogs, high-resolution save |
+| `src/complex`  | `fe_complex`       | Jakub      | Mandelbrot, Julia, Newton, palettes and palette editor, zoom animation, multithreaded rendering |
+|                |                    | Patryk     | Burning Ship, Multibrot |
+| `src/ifs`      | `fe_ifs`           | Marcel     | IFS, chaos game, built-in IFS, transition animation |
 | `src/lsystem`  | `fe_lsystem`       | Patryk     | L-systems, turtle graphics |
-| `tests`        | `core_tests` …     | everyone   | headless tests |
-| `data`         | –                  | everyone   | sample `.ifs`, `.lsys` files |
+| `tests`        | `core_tests` …     | everyone   | headless tests (`core`, `complex`, `ifs`, `lsystem`) |
+| `data`         | –                  | everyone   | sample `.ifs`, `.lsys`, `.anim`, `.pal` files |
 
 Each module has its own `CMakeLists.txt`. New `.cpp` files go only in your own directory.
 
@@ -110,9 +134,13 @@ brief description), `///` for one-liners, `///<` after a member. Useful commands
 
 ## File formats
 
-`.ifs`: one transformation per line — `a b c d e f p`, where x' = ax + by + e, y' = cx + dy + f, and p is the probability.
+Sample files for every format are in `data/`. In all formats `#` starts a comment and blank lines are skipped;
+errors are reported with the line number.
 
-`.lsys`:
+`.ifs`: one transformation per line — `a b c d e f p`, where x' = ax + by + e, y' = cx + dy + f, and p is the
+relative probability (weights need not sum to 1).
+
+`.lsys` (`heading` is optional: the initial direction in degrees, 0 = right, 90 = up):
 
 ```
 axiom F
@@ -121,4 +149,24 @@ angle 90
 iterations 4
 ```
 
-In both formats `#` starts a comment.
+`.anim` (IFS animation scenario; see `data/sierpinski_paproc.anim`):
+
+```
+800 600 200000     # frame width, height, points per frame
+2                  # number of fractals (at least 2)
+3                  # fractal 1: number of transforms, then the "a b c d e f p" rows
+0.5 0 0 0.5 0    0   1
+0.5 0 0 0.5 0.5  0   1
+0.5 0 0 0.5 0.25 0.5 1
+100                # frames of the transition to the next fractal
+4                  # fractal 2 ...
+...
+```
+
+`.pal` (palette; one stop per line, positions in [0, 1) increasing, colors 0–255):
+
+```
+# position r g b
+0.0    0   7 100
+0.5  255 170   0
+```
