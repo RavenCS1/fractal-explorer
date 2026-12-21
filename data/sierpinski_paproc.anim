@@ -1,0 +1,31 @@
+# Scenariusz animacji: trojkat Sierpinskiego -> paproc Barnsleya -> smok Heighwaya -> trojkat
+# szerokosc wysokosc punkty_na_klatke
+800 600 200000
+# liczba fraktali
+4
+# fraktal 1: liczba przeksztalcen, potem wiersze a b c d e f p
+3
+0.5 0 0 0.5 0    0    0.3333
+0.5 0 0 0.5 0.5  0    0.3333
+0.5 0 0 0.5 0.25 0.5  0.3334
+# liczba klatek przejscia do fraktala 2
+60
+# fraktal 2: paproc Barnsleya
+4
+ 0.00  0.00  0.00  0.16  0  0     0.01
+ 0.85  0.04 -0.04  0.85  0  1.6   0.85
+ 0.20 -0.26  0.23  0.22  0  1.6   0.07
+-0.15  0.28  0.26  0.24  0  0.44  0.07
+# liczba klatek przejscia do fraktala 3
+60
+# fraktal 3: smok Heighwaya
+2
+ 0.5 -0.5  0.5  0.5  0  0  0.5
+-0.5 -0.5  0.5 -0.5  1  0  0.5
+# liczba klatek przejscia do fraktala 4
+60
+# fraktal 4: z powrotem trojkat Sierpinskiego (animacja w petli)
+3
+0.5 0 0 0.5 0    0    0.3333
+0.5 0 0 0.5 0.5  0    0.3333
+0.5 0 0 0.5 0.25 0.5  0.3334

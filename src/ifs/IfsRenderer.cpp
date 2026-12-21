@@ -37,10 +37,71 @@ bool coefficientInput(const char* label, double& coefficient) {
     return true;
 }
 
+constexpr long long kMaxExportPoints = 50'000'000;
+
 } // namespace
 
+const std::vector<IfsPreset>& IfsRenderer::presets() {
+    static const std::vector<IfsPreset> kPresets = {
+        {
+            "Sierpinski triangle",
+            {
+                {0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0},
+                {0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 1.0},
+                {0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 1.0},
+            },
+        },
+        {
+            "Barnsley fern",
+            {
+                {0.00, 0.00, 0.00, 0.16, 0.00, 0.00, 0.01},
+                {0.85, 0.04, -0.04, 0.85, 0.00, 1.60, 0.85},
+                {0.20, -0.26, 0.23, 0.22, 0.00, 1.60, 0.07},
+                {-0.15, 0.28, 0.26, 0.24, 0.00, 0.44, 0.07},
+            },
+        },
+        {
+            "Heighway dragon",
+            {
+                {0.5, -0.5, 0.5, 0.5, 0.0, 0.0, 0.5},
+                {-0.5, -0.5, 0.5, -0.5, 1.0, 0.0, 0.5},
+            },
+        },
+        {
+            "Fractal tree",
+            {
+                {0.0, 0.0, 0.0, 0.448, 0.0, 0.0, 0.15},
+                {0.55123126, -0.34444752, 0.34444752, 0.55123126, 0.0, 1.0, 0.425},
+                {0.55123126, 0.34444752, -0.34444752, 0.55123126, 0.0, 1.0, 0.425},
+            },
+        },
+    };
+    return kPresets;
+}
+
+IfsRenderer::IfsRenderer() : transforms_(presets().front().transforms) {}
+
+void IfsRenderer::loadPreset(int index) {
+    const auto& all = presets();
+    preset_ = std::clamp(index, 0, static_cast<int>(all.size()) - 1);
+    transforms_ = all[static_cast<std::size_t>(preset_)].transforms;
+    fitScale_ = 0.0;
+    resetView();
+}
+
 void IfsRenderer::render(Image& image) {
+    lastArea_ = static_cast<long long>(image.width()) * image.height();
     renderFrame(image, nullptr);
+}
+
+void IfsRenderer::renderExport(Image& image, int supersample) {
+    (void)supersample; // the point count below already follows the pixel count
+    const long long area = static_cast<long long>(image.width()) * image.height();
+    const int saved = pointCount_;
+    if (lastArea_ > 0 && area > lastArea_)
+        pointCount_ = static_cast<int>(std::min(kMaxExportPoints, pointCount_ * area / lastArea_));
+    renderFrame(image, nullptr);
+    pointCount_ = saved;
 }
 
 void IfsRenderer::renderFrame(Image& image, const std::array<double, 4>* previousBounds) {
@@ -89,10 +150,10 @@ void IfsRenderer::renderFrame(Image& image, const std::array<double, 4>* previou
         maxY = std::max(maxY, point.y);
     }
 
-    if (previousBounds) {
+    if (previousBounds != nullptr) {
         std::array<double, 4> bounds{minX, maxX, minY, maxY};
         for (std::size_t i = 0; i < bounds.size(); ++i)
-            bounds[i] = 0.75 * (*previousBounds)[i] + 0.25 * bounds[i];
+            bounds[i] = (0.75 * (*previousBounds)[i]) + (0.25 * bounds[i]);
         // Expand immediately to include new extrema, ease inward as the shape shrinks.
         minX = std::min(minX, bounds[0]);
         maxX = std::max(maxX, bounds[1]);
@@ -157,7 +218,7 @@ bool IfsRenderer::onZoom(double factor, int px, int py) {
         return false;
 
     // Compensate for the scale change to keep the cursor over the same world point.
-    const double difference = (1.0 / zoom_ - 1.0 / nextZoom) / fitScale_;
+    const double difference = ((1.0 / zoom_) - (1.0 / nextZoom)) / fitScale_;
     offsetX_ += (px - pixelCenterX_) * difference;
     offsetY_ -= (py - pixelCenterY_) * difference;
     zoom_ = nextZoom;
@@ -171,8 +232,22 @@ void IfsRenderer::resetView() {
 }
 
 bool IfsRenderer::drawControls() {
-    bool changed = ImGui::SliderInt("Points", &pointCount_, 1, 2000000, "%d",
-                                    ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    bool changed = false;
+    const auto& all = presets();
+    if (ImGui::BeginCombo("Fractal", preset_ >= 0 ? all[static_cast<std::size_t>(preset_)].name : "Custom")) {
+        for (int i = 0; i < static_cast<int>(all.size()); ++i) {
+            if (ImGui::Selectable(all[static_cast<std::size_t>(i)].name, i == preset_)) {
+                loadPreset(i); // picking the same one again restores its coefficients
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextDisabled("More in data/*.ifs (File > Load definition)");
+    ImGui::Separator();
+
+    changed |= ImGui::SliderInt("Points", &pointCount_, 1, 2000000, "%d",
+                                ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
 
     if (ImGui::Button("New seed")) {
         const unsigned int next = std::random_device{}();
@@ -182,6 +257,12 @@ bool IfsRenderer::drawControls() {
     ImGui::SameLine();
     ImGui::Text("Seed: %u", seed_);
 
+    changed |= drawTransformList();
+    return changed;
+}
+
+bool IfsRenderer::drawTransformList() {
+    bool changed = false;
     if (ImGui::Button("Add transform")) {
         transforms_.push_back({0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0});
         if (transforms_.size() == 1)
@@ -191,57 +272,74 @@ bool IfsRenderer::drawControls() {
     const auto count = transforms_.size();
     auto removeIndex = count;
     auto swapIndex = count;
-    for (std::size_t i = 0; i < transforms_.size(); ++i) {
+    for (std::size_t i = 0; i < count; ++i) {
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::TreeNode("transform", "Transform %zu", i + 1)) {
-            auto& t = transforms_[i];
-            ImGui::TextUnformatted("x' = a*x + b*y + e");
-            changed |= coefficientInput("a", t.a);
-            changed |= coefficientInput("b", t.b);
-            changed |= coefficientInput("e", t.e);
-            ImGui::TextUnformatted("y' = c*x + d*y + f");
-            changed |= coefficientInput("c", t.c);
-            changed |= coefficientInput("d", t.d);
-            changed |= coefficientInput("f", t.f);
-            double weight = t.p;
-            if (coefficientInput("Weight (p)", weight) && weight >= 0.0 &&
-                (weight > 0.0 || std::any_of(transforms_.begin(), transforms_.end(),
-                                             [&t](const auto& other) { return &other != &t && other.p > 0.0; }))) {
-                t.p = weight;
-                changed = true;
-            }
-            const bool canRemove = count == 1 || t.p == 0.0 ||
-                                   std::any_of(transforms_.begin(), transforms_.end(),
-                                               [&t](const auto& other) { return &other != &t && other.p > 0.0; });
-            ImGui::BeginDisabled(!canRemove);
-            if (ImGui::Button("Remove"))
-                removeIndex = i;
-            ImGui::EndDisabled();
-            if (!canRemove && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Give another transform a positive weight before removing this one.");
-            ImGui::SameLine();
-            ImGui::BeginDisabled(i == 0);
-            if (ImGui::Button("Move up"))
-                swapIndex = i - 1;
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::BeginDisabled(i + 1 == count);
-            if (ImGui::Button("Move down"))
-                swapIndex = i;
-            ImGui::EndDisabled();
+            changed |= drawTransform(i);
+            drawTransformButtons(i, removeIndex, swapIndex);
             ImGui::TreePop();
         }
         ImGui::PopID();
     }
     if (removeIndex < count) {
         transforms_.erase(transforms_.begin() + static_cast<std::ptrdiff_t>(removeIndex));
-        return true;
-    }
-    if (swapIndex < count) {
+        changed = true;
+    } else if (swapIndex < count) {
         std::swap(transforms_[swapIndex], transforms_[swapIndex + 1]);
-        return true;
+        changed = true;
+    }
+    if (changed)
+        preset_ = -1; // the combo shows "Custom"
+    return changed;
+}
+
+bool IfsRenderer::hasOtherPositiveWeight(std::size_t index) const {
+    for (std::size_t i = 0; i < transforms_.size(); ++i) {
+        if (i != index && transforms_[i].p > 0.0)
+            return true;
+    }
+    return false;
+}
+
+bool IfsRenderer::drawTransform(std::size_t index) {
+    bool changed = false;
+    auto& t = transforms_[index];
+    ImGui::TextUnformatted("x' = a*x + b*y + e");
+    changed |= coefficientInput("a", t.a);
+    changed |= coefficientInput("b", t.b);
+    changed |= coefficientInput("e", t.e);
+    ImGui::TextUnformatted("y' = c*x + d*y + f");
+    changed |= coefficientInput("c", t.c);
+    changed |= coefficientInput("d", t.d);
+    changed |= coefficientInput("f", t.f);
+    double weight = t.p;
+    // At least one transform must keep a positive weight, otherwise the chaos game has nothing to pick.
+    if (coefficientInput("Weight (p)", weight) && weight >= 0.0 && (weight > 0.0 || hasOtherPositiveWeight(index))) {
+        t.p = weight;
+        changed = true;
     }
     return changed;
+}
+
+void IfsRenderer::drawTransformButtons(std::size_t index, std::size_t& removeIndex, std::size_t& swapIndex) const {
+    const auto count = transforms_.size();
+    const bool canRemove = count == 1 || transforms_[index].p == 0.0 || hasOtherPositiveWeight(index);
+    ImGui::BeginDisabled(!canRemove);
+    if (ImGui::Button("Remove"))
+        removeIndex = index;
+    ImGui::EndDisabled();
+    if (!canRemove && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Give another transform a positive weight before removing this one.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(index == 0);
+    if (ImGui::Button("Move up"))
+        swapIndex = index - 1;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(index + 1 == count);
+    if (ImGui::Button("Move down"))
+        swapIndex = index;
+    ImGui::EndDisabled();
 }
 
 void IfsRenderer::loadDefinition(const std::string& path) {
@@ -267,6 +365,7 @@ void IfsRenderer::loadDefinition(const std::string& path) {
     }
 
     transforms_ = std::move(loaded);
+    preset_ = -1;
     fitScale_ = 0.0;
     resetView();
 }
